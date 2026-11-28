@@ -13,20 +13,29 @@ import {
   workflowInputDataSchema,
 } from "./shared/schemas/workflowInputSchema";
 import { workflowOutputSchema } from "./shared/schemas/workflowOutputSchema";
+import { workflowStateSchema } from "./shared/schemas/workflowStateSchema";
 
 export const csvFieldMapperWorkflow = createWorkflow({
   id: "csv-field-mapper-workflow",
   inputSchema: workflowInputDataSchema,
   outputSchema: workflowOutputSchema,
+  stateSchema: workflowStateSchema.partial(),
 });
 
 csvFieldMapperWorkflow
-  .map(async ({ inputData }) => ({
-    filePath: inputData.filePath,
-    maxFileSize: inputData.template.maxFileSize,
-    startedAt: inputData.startedAt,
-    totalTemplateColumns: inputData.template.columns.length,
-  }))
+  .map(async ({ inputData, state, setState, getInitData }) => {
+    await setState({
+      ...state,
+      runMetrics: {},
+      startedAt: getInitData<WorkflowInputData>().startedAt,
+      totalTemplateColumns: inputData.template.columns.length,
+    });
+
+    return {
+      filePath: inputData.filePath,
+      maxFileSize: inputData.template.maxFileSize,
+    };
+  })
   .then(analyzeCsvStep)
   .map(async ({ inputData, getInitData }) => ({
     headerRow: inputData.headerRow,
@@ -39,26 +48,17 @@ csvFieldMapperWorkflow
     mappingResults: inputData.mappingResults,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
     headerRow: getStepResult(analyzeCsvStep).headerRow,
-    _runMetrics: inputData._runMetrics,
-    startedAt: getInitData<WorkflowInputData>().startedAt,
-    totalTemplateColumns:
-      getInitData<WorkflowInputData>().template.columns.length,
   }))
   .then(approveColumnMappingStep)
   .map(async ({ inputData, getInitData }) => ({
     filePath: getInitData<WorkflowInputData>().filePath,
     approvedMappings: inputData.approvedMappings,
-    _runMetrics: inputData._runMetrics,
-    startedAt: getInitData<WorkflowInputData>().startedAt,
-    totalTemplateColumns:
-      getInitData<WorkflowInputData>().template.columns.length,
   }))
   .then(applyColumnMappingStep)
   .map(async ({ inputData, getInitData }) => ({
     mappedFilePath: inputData.mappedFilePath,
     approvedMappings: inputData.approvedMappings,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
-    _runMetrics: inputData._runMetrics,
   }))
   .then(validateCellValuesStep)
   .map(async ({ inputData, getInitData }) => ({
@@ -67,7 +67,6 @@ csvFieldMapperWorkflow
     approvedMappings: inputData.approvedMappings,
     validatedFilePath: inputData.validatedFilePath,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
-    _runMetrics: inputData._runMetrics,
   }))
   .then(proposeCellValuesFixesStep)
   .map(async ({ inputData, getInitData }) => ({
@@ -76,14 +75,10 @@ csvFieldMapperWorkflow
     approvedMappings: inputData.approvedMappings,
     validatedFilePath: inputData.validatedFilePath,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
-    _runMetrics: inputData._runMetrics,
-    startedAt: getInitData<WorkflowInputData>().startedAt,
-    totalTemplateColumns:
-      getInitData<WorkflowInputData>().template.columns.length,
   }))
   .then(approveCellValuesFixesStep)
   .then(applyCellValuesFixesStep)
-  .map(async ({ inputData, getInitData, getStepResult }) => ({
+  .map(async ({ inputData, getStepResult }) => ({
     outputFilePath: inputData.outputFilePath,
     intermediateFilePaths: [
       getStepResult(applyColumnMappingStep).mappedFilePath,
@@ -92,10 +87,6 @@ csvFieldMapperWorkflow
     autoFixed: inputData.autoFixed,
     appliedFixes: inputData.appliedFixes,
     approvedMappings: inputData.approvedMappings,
-    _runMetrics: inputData._runMetrics,
-    startedAt: getInitData<WorkflowInputData>().startedAt,
-    totalTemplateColumns:
-      getInitData<WorkflowInputData>().template.columns.length,
   }))
   .then(generateMetricsReportStep)
   .commit();

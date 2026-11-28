@@ -2,7 +2,7 @@ import { createStep } from "@mastra/core/workflows";
 import { z } from "zod";
 import { cellValidationResultsSchema } from "../../shared/schemas/validationSchema";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
-import { runMetricsAccumulatorSchema } from "../../../metrics/schemas";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { recordMetrics } from "../../../metrics/record";
 import { cleanupIntermediateFiles } from "../../shared/utils/cleanupIntermediateFiles";
 
@@ -13,10 +13,7 @@ export const generateMetricsReportStep = createStep({
     autoFixed: cellValidationResultsSchema,
     appliedFixes: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
-    startedAt: z.string(),
-    totalTemplateColumns: z.number(),
     intermediateFilePaths: z.array(z.string().optional()),
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
   outputSchema: z.object({
     outputFilePath: z.string(),
@@ -25,25 +22,21 @@ export const generateMetricsReportStep = createStep({
     appliedFixes: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
   }),
-  execute: async ({ inputData, mastra, runId }) => {
+  stateSchema: workflowStateSchema,
+  execute: async ({ inputData, state, mastra, runId }) => {
     const {
       outputFilePath,
       autoFixed,
       appliedFixes,
       approvedMappings,
-      startedAt,
-      totalTemplateColumns,
       intermediateFilePaths,
-      _runMetrics,
     } = inputData;
 
     const metricsFilePath = await recordMetrics({
       outputFilePath,
       autoFixed,
       appliedFixes,
-      startedAt,
-      totalTemplateColumns,
-      _runMetrics,
+      ...state,
       mastra,
       workflowRunId: runId,
     });

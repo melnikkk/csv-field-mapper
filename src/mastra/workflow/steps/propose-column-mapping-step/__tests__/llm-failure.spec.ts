@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, mock, it } from "bun:test";
 import { proposeColumnMappingStep } from "../index";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 const mockGenerateText = mock(
   (_args?: unknown): Promise<unknown> => Promise.reject(new Error("LLM down")),
@@ -18,15 +19,21 @@ const templateColumns = [
   { title: "Last Name", required: true },
 ];
 
-const execute = () =>
-  (proposeColumnMappingStep as any).execute({
+const execute = async () => {
+  const harness = createStateHarness();
+  const result = await (proposeColumnMappingStep as any).execute({
     inputData: {
       headerRow: ["fname", "last_name"],
       sampleRows: [],
       templateColumns,
       aliasDictionary: { "Last Name": ["last_name"] },
     },
+    state: harness.state,
+    setState: harness.setState,
   });
+
+  return { ...result, runMetrics: harness.state.runMetrics };
+};
 
 describe("proposeColumnMappingStep LLM failure", () => {
   beforeEach(() => mockGenerateText.mockReset());
@@ -45,7 +52,7 @@ describe("proposeColumnMappingStep LLM failure", () => {
     expect(first.csvHeader).toBeUndefined();
     expect(first.confidence).toBe(0);
     expect(last.csvHeader).toBe("last_name");
-    expect(result._runMetrics.columnMappingLlm).toMatchObject({
+    expect(result.runMetrics.columnMappingLlm).toMatchObject({
       llmCalled: true,
       llmMapped: 0,
       unmapped: 1,
@@ -71,7 +78,7 @@ describe("proposeColumnMappingStep LLM failure", () => {
     const result = await execute();
 
     expect(mockGenerateText).toHaveBeenCalledTimes(2);
-    expect(result._runMetrics.columnMappingLlm.llmError).toBeUndefined();
-    expect(result._runMetrics.columnMappingLlm.llmMapped).toBe(1);
+    expect(result.runMetrics.columnMappingLlm.llmError).toBeUndefined();
+    expect(result.runMetrics.columnMappingLlm.llmMapped).toBe(1);
   });
 });
