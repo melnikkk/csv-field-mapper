@@ -4,6 +4,7 @@ import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 import { resumeApproveColumnMappingStepSchema } from "./schema";
 import { isMappingResultsFullyConfident } from "./utils";
+import { markSuspended, settleHumanWait } from "../../shared/utils/humanWait";
 import { recordMetrics } from "../../../metrics/record";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import { reviseMappings } from "./reviseMappings";
@@ -48,20 +49,23 @@ export const approveColumnMappingStep = createStep({
         return { approvedMappings: mappingResults };
       }
 
+      await setState(markSuspended(state));
+
       return suspend({ mappingResults });
     }
 
     const { action } = resumeData;
+    const settled = settleHumanWait(state);
 
     if (action === "abort") {
       await recordMetrics({
-        ...state,
+        ...settled,
         runMetrics: {
           ...state.runMetrics,
           approveMappingHitl: { suspended: true, revisionCount: 0 },
         },
         mastra,
-        workflowRunId: runId,
+        runId,
       });
 
       return bail({
@@ -82,13 +86,13 @@ export const approveColumnMappingStep = createStep({
 
       if (!revision.ok) {
         await recordMetrics({
-          ...state,
+          ...settled,
           runMetrics: {
             ...state.runMetrics,
             approveMappingHitl: { suspended: true, revisionCount: 0 },
           },
           mastra,
-          workflowRunId: runId,
+          runId,
         });
 
         return bail({
@@ -100,7 +104,7 @@ export const approveColumnMappingStep = createStep({
     }
 
     await setState({
-      ...state,
+      ...settled,
       runMetrics: {
         ...state.runMetrics,
         approveMappingHitl: {

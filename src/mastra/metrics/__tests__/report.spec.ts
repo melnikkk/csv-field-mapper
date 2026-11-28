@@ -23,6 +23,8 @@ const baseMetrics: RunMetrics = {
   },
   efficiency: {
     totalDurationMs: 3000,
+    humanWaitMs: 1000,
+    processingMs: 2000,
     llmCalls: {
       columnMapping: {
         called: true,

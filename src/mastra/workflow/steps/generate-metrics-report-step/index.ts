@@ -38,7 +38,7 @@ export const generateMetricsReportStep = createStep({
       appliedFixes,
       ...state,
       mastra,
-      workflowRunId: runId,
+      runId,
     });
 
     await cleanupIntermediateFiles(
