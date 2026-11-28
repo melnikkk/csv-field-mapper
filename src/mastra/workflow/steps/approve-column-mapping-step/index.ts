@@ -7,6 +7,7 @@ import { isMappingResultsFullyConfident } from "./utils";
 import { markSuspended, settleHumanWait } from "../../shared/utils/humanWait";
 import { recordMetrics } from "../../../metrics/record";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
+import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { reviseMappings } from "./reviseMappings";
 import {
   abortedOutput,
@@ -37,9 +38,17 @@ export const approveColumnMappingStep = createStep({
     runId,
   }) => {
     const { mappingResults, templateColumns, headerRow } = inputData;
+    const log = getStepLogger(mastra, {
+      step: "approve-column-mapping",
+      runId,
+    });
 
     if (!resumeData) {
       if (isMappingResultsFullyConfident(mappingResults)) {
+        log.info("Column mapping auto-approved", {
+          mappingCount: mappingResults.length,
+        });
+
         await setState({
           ...state,
           runMetrics: {
@@ -51,6 +60,10 @@ export const approveColumnMappingStep = createStep({
         return { approvedMappings: mappingResults };
       }
 
+      log.info("Column mapping suspended for review", {
+        mappingCount: mappingResults.length,
+      });
+
       await setState(markSuspended(state));
 
       return suspend({ mappingResults });
@@ -58,6 +71,8 @@ export const approveColumnMappingStep = createStep({
 
     const { action } = resumeData;
     const settled = settleHumanWait(state);
+
+    log.info("Column mapping resumed", { action });
 
     if (action === "abort") {
       const metricsFileKey = await recordMetrics({
@@ -90,6 +105,10 @@ export const approveColumnMappingStep = createStep({
       });
 
       if (!revision.ok) {
+        log.warn("Column mapping revision rejected", {
+          errorCount: revision.errors.length,
+        });
+
         const metricsFileKey = await recordMetrics({
           ...settled,
           runMetrics: {
@@ -108,6 +127,10 @@ export const approveColumnMappingStep = createStep({
           }),
         );
       }
+
+      log.info("Column mapping revision accepted", {
+        correctionCount: resumeData.correctedMappings.length,
+      });
 
       approvedMappings = revision.mappings;
     }
