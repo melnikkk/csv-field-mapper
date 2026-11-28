@@ -12,7 +12,7 @@ import {
   mapColumnsBasedOnDictionary,
 } from "./utils";
 import { rowSchema, rowsSchema } from "../../shared/schemas/rowsSchema";
-import { geminiFlash } from "../../../models";
+import { getModel } from "../../../models";
 import { buildColumnMappingPrompt } from "./prompts";
 import {
   MappingResults,
@@ -88,7 +88,7 @@ export const proposeColumnMappingStep = createStep({
     let llmError: string | undefined;
     try {
       const result = await generateTextWithRetry({
-        model: geminiFlash,
+        model: getModel(),
         output: Output.object({ schema: llmMapSuggestionSchema }),
         prompt: buildColumnMappingPrompt(
           unresolvedHeadersWithSamples,

@@ -16,7 +16,7 @@ mock.module("ai", () => ({
   Output: { object: ({ schema }: { schema: unknown }) => schema },
 }));
 
-mock.module("../../../models", () => ({ geminiFlash: "mock-gemini" }));
+mock.module("../../../models", () => ({ getModel: () => "mock-gemini" }));
 
 const templateColumns = [
   {

@@ -22,7 +22,7 @@ mock.module("ai", () => ({
 }));
 
 mock.module("../../../models", () => ({
-  geminiFlash: "mock-gemini",
+  getModel: () => "mock-gemini",
 }));
 
 const templateColumns = [

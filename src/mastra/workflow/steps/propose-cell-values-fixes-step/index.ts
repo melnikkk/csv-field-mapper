@@ -4,7 +4,7 @@ import { Output } from "ai";
 import { cellValidationResultsSchema } from "../../shared/schemas/validationSchema";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
-import { geminiFlash } from "../../../models";
+import { getModel } from "../../../models";
 import { buildCellValuesFixesPrompt } from "./prompts";
 import { llmCellFixSuggestionSchema } from "./schema";
 import {
@@ -80,7 +80,7 @@ export const proposeCellValuesFixesStep = createStep({
       let usage: { inputTokens?: number; outputTokens?: number } | undefined;
       try {
         const result = await generateTextWithRetry({
-          model: geminiFlash,
+          model: getModel(),
           output: Output.object({ schema: llmCellFixSuggestionSchema }),
           prompt: buildCellValuesFixesPrompt(batch, templateColumns),
         });

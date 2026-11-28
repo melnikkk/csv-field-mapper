@@ -206,6 +206,10 @@ Each run produces a `csv-mapper-metrics-<runId>.json` file alongside the output 
 
 The same scores are also stored via Mastra's scorer infrastructure, queryable through Mastra Studio. The `src/mastra/metrics/` module is designed to be reused by the future agent implementation without modification.
 
+## Model
+
+The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `gemini-2.5-pro`) to switch models with no code change; it defaults to `gemini-2.5-flash` and is read each time a step runs. `getModel()` in `src/mastra/models.ts` is the single factory the steps call.
+
 ## Workflow Input
 
 `filePath` and `template` are required. `filePath` must point to a file inside the input directory given by the `INPUT_DIR` environment variable (default `samples`). Relative `INPUT_DIR` and relative `filePath` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute paths are used as-is. Paths outside it, including `..` traversal and symlinks that resolve outside, make the workflow bail with a `reason`. `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
