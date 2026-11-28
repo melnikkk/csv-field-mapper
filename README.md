@@ -65,7 +65,7 @@ flowchart TD
 
 ## Workflow steps
 
-**`analyze-csv`**: Resolves `filePath` (symlinks followed) and bails if it is not an existing file inside the allowed input directory (see Workflow Input). Then reads the CSV, bails on empty files, files over `maxFileSize` and non-UTF-8 content, and extracts the header row, a sample of data rows, and the total row count.
+**`analyze-csv`**: Looks up `fileKey` in the input store and bails if it is not an existing file inside `INPUT_DIR` (see Workflow Input). Then reads the CSV, bails on empty files, files over `maxFileSize` and non-UTF-8 content, and extracts the header row, a sample of data rows, and the total row count.
 
 **`propose-column-mapping`**: Alias dictionary lookup, then Gemini Flash for any headers still unresolved.
 
@@ -83,9 +83,9 @@ flowchart TD
 
 **`generate-metrics-report`**: Assembles `RunMetrics`, runs the three scorers, and writes `csv-mapper-metrics-<runId>.json`, then deletes the intermediate mapped and validated CSVs (the same cleanup runs when the user aborts cell value fixes).
 
-Output files (intermediate and final CSVs, metrics JSON) are written to `src/mastra/workflow/outputs/` (resolved by `getOutputsDirPath`; gitignored).
+Output files (intermediate and final CSVs, metrics JSON) are written to the output store, the directory given by `OUTPUT_DIR` (default `outputs/` under the project root; gitignored). Steps pass output-store keys (`mappedFileKey`, `validatedFileKey`, `outputFileKey`) rather than absolute paths.
 
-The workflow result contains `outputFilePath` (`undefined` when aborted), `metricsFilePath`, `autoFixed`, `appliedFixes`, `approvedMappings`, and `reason` (present only when the workflow bailed, e.g. user abort or missing required column).
+The workflow result contains `outputFileKey` and `outputFilePath` (the output-store key and its absolute path; both `undefined` when aborted), `metricsFileKey`, `metricsFilePath`, `autoFixed`, `appliedFixes`, `approvedMappings`, and `reason` (present only when the workflow bailed, e.g. user abort or missing required column).
 
 ## Suspend / resume payloads
 
@@ -213,7 +213,7 @@ The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `ge
 
 ## Workflow Input
 
-`filePath` and `template` are required. `filePath` must point to a file inside the input directory given by the `INPUT_DIR` environment variable (default `samples`). Relative `INPUT_DIR` and relative `filePath` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute paths are used as-is. Paths outside it, including `..` traversal and symlinks that resolve outside, make the workflow bail with a `reason`. `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
+`fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files make the workflow bail with a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
 
 ## Tech Stack
 
@@ -267,7 +267,7 @@ src/mastra/
 ├── metrics/                          # RunMetrics schemas, record.ts, report.ts, scorers/
 └── workflow/
     ├── index.ts                      # Workflow definition and step chain
-    ├── shared/                       # Zod schemas and getOutputsDirPath util
+    ├── shared/                       # Zod schemas, FileStore (input/output stores), utils
     └── steps/                        # One directory per step (see Workflow steps)
 samples/                              # Sample CSVs and samples/templates/products.json
 scripts/demo.ts                       # bun run demo

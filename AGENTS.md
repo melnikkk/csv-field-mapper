@@ -35,9 +35,10 @@ bun test      # Run unit tests
 | `src/mastra/workflow/steps/apply-cell-values-fixes-step/`   | Apply approved cell fixes and write the final validated CSV                                                         |
 | `src/mastra/workflow/steps/generate-metrics-report-step/`   | Build the metrics report at the end of the workflow                                                                 |
 | `src/mastra/workflow/shared/schemas/`                       | Shared Zod schemas: template, mapping, rows, validation, workflow I/O                                               |
-| `src/mastra/workflow/shared/utils/`                         | Shared helpers, e.g. `getOutputsDirPath`                                                                            |
+| `src/mastra/workflow/shared/storage/`                       | `FileStore` interface, `LocalFileStore`, input/output stores (`INPUT_DIR`, `OUTPUT_DIR`), `getProjectRoot`          |
+| `src/mastra/workflow/shared/utils/`                         | Shared helpers, e.g. `cleanupIntermediateFiles`                                                                     |
 | `src/mastra/metrics/`                                       | Metrics recording, report, and scorers (mapping coverage, efficiency, HITL burden)                                  |
-| `src/mastra/workflow/outputs/`                              | Runtime output CSVs (gitignored, created at run time; see `getOutputsDirPath`)                                      |
+| `outputs/`                                                  | Runtime output CSVs and metrics (gitignored, created at run time; see `OUTPUT_DIR`)                                 |
 | `samples/`                                                  | Test CSVs: well-formed, aliased, large, special chars                                                               |
 
 ### Top-level files

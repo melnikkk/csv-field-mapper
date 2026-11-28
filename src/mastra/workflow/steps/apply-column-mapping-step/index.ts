@@ -1,8 +1,6 @@
 import { createStep } from "@mastra/core/workflows";
-import { mkdir, readFile, writeFile } from "fs/promises";
-import { join } from "path";
 import { randomUUID } from "crypto";
-import { getOutputsDirPath } from "../../shared/utils/getOutputsDirPath";
+import { getInputStore, getOutputStore } from "../../shared/storage";
 import Papa from "papaparse";
 import { z } from "zod";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
@@ -12,16 +10,16 @@ import { recordMetrics } from "../../../metrics/record";
 export const applyColumnMappingStep = createStep({
   id: "apply-column-mapping-step",
   inputSchema: z.object({
-    filePath: z.string(),
+    fileKey: z.string(),
     approvedMappings: mappingResultsSchema,
   }),
   outputSchema: z.object({
-    mappedFilePath: z.string(),
+    mappedFileKey: z.string(),
     approvedMappings: mappingResultsSchema,
   }),
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, bail, mastra, runId }) => {
-    const { filePath, approvedMappings } = inputData;
+    const { fileKey, approvedMappings } = inputData;
 
     const missingRequired = approvedMappings
       .filter(
@@ -42,7 +40,7 @@ export const applyColumnMappingStep = createStep({
       });
     }
 
-    const content = await readFile(filePath, "utf-8");
+    const content = await getInputStore().get(fileKey);
     const { data } = Papa.parse<string[]>(content, {
       header: false,
       skipEmptyLines: true,
@@ -66,12 +64,10 @@ export const applyColumnMappingStep = createStep({
       }),
     );
 
-    const outputsDir = getOutputsDirPath();
-    await mkdir(outputsDir, { recursive: true });
-    const mappedFilePath = join(outputsDir, `csv-mapper-${randomUUID()}.csv`);
+    const mappedFileKey = `csv-mapper-${randomUUID()}.csv`;
 
-    await writeFile(mappedFilePath, Papa.unparse([headers, ...rows]), "utf-8");
+    await getOutputStore().put(mappedFileKey, Papa.unparse([headers, ...rows]));
 
-    return { mappedFilePath, approvedMappings };
+    return { mappedFileKey, approvedMappings };
   },
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, mock, beforeEach } from "bun:test";
 
-const mockRecordMetrics = mock(() => Promise.resolve("/mock/metrics.json"));
+const mockRecordMetrics = mock(() => Promise.resolve("mock-metrics.json"));
 
 mock.module("../../../../metrics/record", () => ({
   recordMetrics: mockRecordMetrics,

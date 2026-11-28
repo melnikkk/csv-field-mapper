@@ -1,12 +1,14 @@
-import { describe, expect, it, mock, beforeEach } from "bun:test";
-import { access, mkdtemp, writeFile } from "fs/promises";
-import { tmpdir } from "os";
+import { afterAll, describe, expect, it, mock, beforeEach } from "bun:test";
+import { access, writeFile } from "fs/promises";
 import { join } from "path";
+import { createTempStores } from "../../../shared/testUtils/tempStores";
 
-const mockWriteMetricsReport = mock((metrics: any, outputFilePath: string) =>
-  Promise.resolve(
-    outputFilePath.replace(/\/[^/]+$/, "/csv-mapper-metrics-test.json"),
-  ),
+const stores = createTempStores();
+
+afterAll(stores.cleanup);
+
+const mockWriteMetricsReport = mock((_metrics: any) =>
+  Promise.resolve("csv-mapper-metrics-test.json"),
 );
 
 mock.module("../../../../metrics/report", () => ({
@@ -31,7 +33,7 @@ mock.module("../../../../metrics/scorers/hitlBurden", () => ({
 import { generateMetricsReportStep } from "../index";
 
 const baseInput = {
-  outputFilePath: "/outputs/csv-mapper-final-abc.csv",
+  outputFileKey: "csv-mapper-final-abc.csv",
   autoFixed: [],
   appliedFixes: [],
   approvedMappings: [
@@ -46,7 +48,7 @@ const baseInput = {
       confidence: 1,
     },
   ],
-  intermediateFilePaths: [] as Array<string | undefined>,
+  intermediateFileKeys: [] as Array<string | undefined>,
 };
 
 const state = {
@@ -90,57 +92,67 @@ describe("generateMetricsReportStep", () => {
   it("calls writeMetricsReport and returns the metrics file path", async () => {
     const result = await execute(baseInput);
     expect(mockWriteMetricsReport).toHaveBeenCalledTimes(1);
-    const [metricsArg, pathArg] = mockWriteMetricsReport.mock.calls[0];
-    expect(pathArg).toBe(baseInput.outputFilePath);
+    const [metricsArg] = mockWriteMetricsReport.mock.calls[0];
     expect(metricsArg.implementation).toBe("workflow");
     expect(metricsArg.runId).toBe("run-1");
     expect(metricsArg).toHaveProperty("accuracy");
     expect(metricsArg).toHaveProperty("efficiency");
     expect(metricsArg).toHaveProperty("hitl");
-    expect(result.metricsFilePath).toContain("csv-mapper-metrics-");
+    expect(result.metricsFileKey).toBe("csv-mapper-metrics-test.json");
+    expect(result.metricsFilePath).toBe(
+      join(stores.outputDir, "csv-mapper-metrics-test.json"),
+    );
   });
 
-  it("returns the original outputFilePath and mappings unchanged", async () => {
+  it("returns the output key, its absolute path and mappings unchanged", async () => {
     const result = await execute(baseInput);
-    expect(result.outputFilePath).toBe(baseInput.outputFilePath);
+    expect(result.outputFileKey).toBe(baseInput.outputFileKey);
+    expect(result.outputFilePath).toBe(
+      join(stores.outputDir, baseInput.outputFileKey),
+    );
     expect(result.approvedMappings).toEqual(baseInput.approvedMappings);
     expect(result.autoFixed).toEqual(baseInput.autoFixed);
     expect(result.appliedFixes).toEqual(baseInput.appliedFixes);
   });
 
   it("deletes intermediate files but never the final output file", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "final-step-"));
-    const mapped = join(dir, "mapped.csv");
-    const validated = join(dir, "validated.csv");
-    const output = join(dir, "final.csv");
+    const [mapped, validated, output] = [
+      "mapped.csv",
+      "validated.csv",
+      "final.csv",
+    ];
     await Promise.all(
-      [mapped, validated, output].map((p) => writeFile(p, "a")),
+      [mapped, validated, output].map((key) =>
+        writeFile(join(stores.outputDir, key), "a"),
+      ),
     );
 
     await execute({
       ...baseInput,
-      outputFilePath: output,
-      intermediateFilePaths: [mapped, validated, undefined],
+      outputFileKey: output,
+      intermediateFileKeys: [mapped, validated, undefined],
     });
 
-    await expect(access(mapped)).rejects.toThrow();
-    await expect(access(validated)).rejects.toThrow();
-    await access(output);
+    await expect(access(join(stores.outputDir, mapped))).rejects.toThrow();
+    await expect(access(join(stores.outputDir, validated))).rejects.toThrow();
+    await access(join(stores.outputDir, output));
   });
 
   it("keeps the validated file when it is also the output file", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "final-step-"));
-    const mapped = join(dir, "mapped.csv");
-    const validated = join(dir, "validated.csv");
-    await Promise.all([mapped, validated].map((p) => writeFile(p, "a")));
+    const [mapped, validated] = ["mapped-2.csv", "validated-2.csv"];
+    await Promise.all(
+      [mapped, validated].map((key) =>
+        writeFile(join(stores.outputDir, key), "a"),
+      ),
+    );
 
     await execute({
       ...baseInput,
-      outputFilePath: validated,
-      intermediateFilePaths: [mapped, validated],
+      outputFileKey: validated,
+      intermediateFileKeys: [mapped, validated],
     });
 
-    await expect(access(mapped)).rejects.toThrow();
-    await access(validated);
+    await expect(access(join(stores.outputDir, mapped))).rejects.toThrow();
+    await access(join(stores.outputDir, validated));
   });
 });

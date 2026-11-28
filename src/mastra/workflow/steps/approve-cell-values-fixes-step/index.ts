@@ -18,14 +18,14 @@ export const approveCellValuesFixesStep = createStep({
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
     templateColumns: templateColumnsSchema,
-    validatedFilePath: z.string(),
+    validatedFileKey: z.string(),
   }),
   outputSchema: z.object({
     approvedFixes: cellValidationResultsSchema,
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
-    validatedFilePath: z.string(),
-    outputFilePath: z.string().optional(),
+    validatedFileKey: z.string(),
+    outputFileKey: z.string().optional(),
     reason: z.string().optional(),
   }),
   stateSchema: workflowStateSchema,
@@ -46,7 +46,7 @@ export const approveCellValuesFixesStep = createStep({
     getStepResult,
   }) => {
     const {
-      validatedFilePath,
+      validatedFileKey,
       proposedFixes,
       autoFixed,
       approvedMappings,
@@ -67,7 +67,7 @@ export const approveCellValuesFixesStep = createStep({
           approvedFixes: [],
           autoFixed,
           approvedMappings,
-          validatedFilePath,
+          validatedFileKey,
         };
       }
 
@@ -81,7 +81,6 @@ export const approveCellValuesFixesStep = createStep({
 
     if (action === "abort") {
       await recordMetrics({
-        outputFilePath: validatedFilePath,
         autoFixed,
         ...settled,
         runMetrics: {
@@ -93,12 +92,12 @@ export const approveCellValuesFixesStep = createStep({
       });
 
       await cleanupIntermediateFiles([
-        validatedFilePath,
-        getStepResult(applyColumnMappingStep)?.mappedFilePath,
+        validatedFileKey,
+        getStepResult(applyColumnMappingStep)?.mappedFileKey,
       ]);
 
       return bail({
-        outputFilePath: undefined,
+        outputFileKey: undefined,
         reason: "User aborted cell value fixes",
       });
     }
@@ -114,7 +113,6 @@ export const approveCellValuesFixesStep = createStep({
 
       if (!revision.ok) {
         await recordMetrics({
-          outputFilePath: validatedFilePath,
           autoFixed,
           ...settled,
           runMetrics: {
@@ -126,8 +124,8 @@ export const approveCellValuesFixesStep = createStep({
         });
 
         await cleanupIntermediateFiles([
-          validatedFilePath,
-          getStepResult(applyColumnMappingStep)?.mappedFilePath,
+          validatedFileKey,
+          getStepResult(applyColumnMappingStep)?.mappedFileKey,
         ]);
 
         return bail({
@@ -146,6 +144,6 @@ export const approveCellValuesFixesStep = createStep({
       },
     });
 
-    return { approvedFixes, autoFixed, approvedMappings, validatedFilePath };
+    return { approvedFixes, autoFixed, approvedMappings, validatedFileKey };
   },
 });

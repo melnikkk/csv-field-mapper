@@ -1,19 +1,22 @@
-import { describe, it, expect, mock, beforeEach } from "bun:test";
-import { access, mkdtemp, writeFile } from "fs/promises";
-import { tmpdir } from "os";
+import { afterAll, describe, it, expect, mock, beforeEach } from "bun:test";
+import { access, writeFile } from "fs/promises";
 import { join } from "path";
+import { createTempStores } from "../../../shared/testUtils/tempStores";
+
+const stores = createTempStores();
+
+afterAll(stores.cleanup);
 
 const filesExistWhenRecorded: boolean[] = [];
-let recordedFilePath = "";
-const mockRecordMetrics = mock(async (input: { outputFilePath?: string }) => {
-  recordedFilePath = input.outputFilePath ?? "";
+let keyToCheckWhenRecorded = "";
+const mockRecordMetrics = mock(async (_input: unknown) => {
   filesExistWhenRecorded.push(
-    await access(recordedFilePath).then(
+    await access(join(stores.outputDir, keyToCheckWhenRecorded)).then(
       () => true,
       () => false,
     ),
   );
-  return "/mock/metrics.json";
+  return "mock-metrics.json";
 });
 
 mock.module("../../../../metrics/record", () => ({
@@ -45,7 +48,7 @@ const runExecute = async (params: {
     autoFixed: CellValidationResult[];
     approvedMappings: unknown[];
     templateColumns?: unknown[];
-    validatedFilePath: string;
+    validatedFileKey: string;
   };
   resumeData?: unknown;
   suspend?: (payload: unknown) => unknown;
@@ -84,7 +87,7 @@ describe("approveCellValuesFixesStep", () => {
           proposedFixes: [],
           autoFixed: [],
           approvedMappings: [],
-          validatedFilePath: "/tmp/test.csv",
+          validatedFileKey: "validated.csv",
         },
         suspend,
       });
@@ -94,7 +97,7 @@ describe("approveCellValuesFixesStep", () => {
         approvedFixes: [],
         autoFixed: [],
         approvedMappings: [],
-        validatedFilePath: "/tmp/test.csv",
+        validatedFileKey: "validated.csv",
       });
       expect(harness.state.runMetrics).toEqual({
         cellValidationCounts: { autoFixedCount: 0, needsReviewCount: 1 },
@@ -112,7 +115,7 @@ describe("approveCellValuesFixesStep", () => {
           proposedFixes: fixes,
           autoFixed,
           approvedMappings: [],
-          validatedFilePath: "/tmp/test.csv",
+          validatedFileKey: "validated.csv",
         },
         suspend,
       });
@@ -122,7 +125,7 @@ describe("approveCellValuesFixesStep", () => {
   });
 
   describe("with resumeData", () => {
-    it("bails with undefined outputFilePath and reason on abort action", async () => {
+    it("bails with undefined outputFileKey and reason on abort action", async () => {
       const bail = mock(() => {});
 
       await runExecute({
@@ -130,7 +133,7 @@ describe("approveCellValuesFixesStep", () => {
           proposedFixes: [makeFix()],
           autoFixed: [],
           approvedMappings: [],
-          validatedFilePath: "/tmp/test.csv",
+          validatedFileKey: "validated.csv",
         },
         resumeData: { action: "abort" },
         bail,
@@ -149,17 +152,17 @@ describe("approveCellValuesFixesStep", () => {
       );
 
       expect(bail).toHaveBeenCalledWith({
-        outputFilePath: undefined,
+        outputFileKey: undefined,
         reason: expect.any(String),
       });
     });
 
     it("records metrics first, then deletes the validated and mapped files", async () => {
-      const dir = await mkdtemp(join(tmpdir(), "approve-abort-"));
-      const validatedFilePath = join(dir, "validated.csv");
-      const mappedFilePath = join(dir, "mapped.csv");
-      await writeFile(validatedFilePath, "a\n1");
-      await writeFile(mappedFilePath, "a\n1");
+      const validatedFileKey = "validated.csv";
+      const mappedFileKey = "mapped.csv";
+      await writeFile(join(stores.outputDir, validatedFileKey), "a\n1");
+      await writeFile(join(stores.outputDir, mappedFileKey), "a\n1");
+      keyToCheckWhenRecorded = validatedFileKey;
       filesExistWhenRecorded.length = 0;
 
       await runExecute({
@@ -167,16 +170,19 @@ describe("approveCellValuesFixesStep", () => {
           proposedFixes: [makeFix()],
           autoFixed: [],
           approvedMappings: [],
-          validatedFilePath,
+          validatedFileKey,
         },
         resumeData: { action: "abort" },
-        getStepResult: () => ({ mappedFilePath }),
+        getStepResult: () => ({ mappedFileKey }),
       });
 
-      expect(recordedFilePath).toBe(validatedFilePath);
       expect(filesExistWhenRecorded).toEqual([true]);
-      await expect(access(validatedFilePath)).rejects.toThrow();
-      await expect(access(mappedFilePath)).rejects.toThrow();
+      await expect(
+        access(join(stores.outputDir, validatedFileKey)),
+      ).rejects.toThrow();
+      await expect(
+        access(join(stores.outputDir, mappedFileKey)),
+      ).rejects.toThrow();
     });
 
     it("returns proposedFixes as approvedFixes on approve action", async () => {
@@ -187,7 +193,7 @@ describe("approveCellValuesFixesStep", () => {
           proposedFixes: fixes,
           autoFixed: [],
           approvedMappings: [],
-          validatedFilePath: "/tmp/test.csv",
+          validatedFileKey: "validated.csv",
         },
         resumeData: { action: "approve" },
       });
@@ -196,7 +202,7 @@ describe("approveCellValuesFixesStep", () => {
         approvedFixes: fixes,
         autoFixed: [],
         approvedMappings: [],
-        validatedFilePath: "/tmp/test.csv",
+        validatedFileKey: "validated.csv",
       });
       expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
         suspended: true,
@@ -216,7 +222,7 @@ describe("approveCellValuesFixesStep", () => {
       autoFixed: [],
       approvedMappings: [],
       templateColumns,
-      validatedFilePath: "/tmp/test.csv",
+      validatedFileKey: "validated.csv",
     });
 
     it("applies human values to matching proposals and keeps untouched ones", async () => {
@@ -239,7 +245,7 @@ describe("approveCellValuesFixesStep", () => {
         approvedFixes: [proposed[0], { ...proposed[1], fixedValue: "human" }],
         autoFixed: [],
         approvedMappings: [],
-        validatedFilePath: "/tmp/test.csv",
+        validatedFileKey: "validated.csv",
       });
       expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
         suspended: true,
@@ -325,28 +331,31 @@ describe("approveCellValuesFixesStep", () => {
     });
 
     it("records metrics first, then deletes the validated and mapped files on a rejected revise", async () => {
-      const dir = await mkdtemp(join(tmpdir(), "approve-revise-"));
-      const validatedFilePath = join(dir, "validated.csv");
-      const mappedFilePath = join(dir, "mapped.csv");
-      await writeFile(validatedFilePath, "a\n1");
-      await writeFile(mappedFilePath, "a\n1");
+      const validatedFileKey = "validated.csv";
+      const mappedFileKey = "mapped.csv";
+      await writeFile(join(stores.outputDir, validatedFileKey), "a\n1");
+      await writeFile(join(stores.outputDir, mappedFileKey), "a\n1");
+      keyToCheckWhenRecorded = validatedFileKey;
       filesExistWhenRecorded.length = 0;
 
       await runExecute({
-        inputData: { ...reviseInput([makeFix()]), validatedFilePath },
+        inputData: reviseInput([makeFix()]),
         resumeData: {
           action: "revise",
           correctedFixes: [
             { rowIndex: 5, columnTitle: "Name", fixedValue: "valid" },
           ],
         },
-        getStepResult: () => ({ mappedFilePath }),
+        getStepResult: () => ({ mappedFileKey }),
       });
 
-      expect(recordedFilePath).toBe(validatedFilePath);
       expect(filesExistWhenRecorded).toEqual([true]);
-      await expect(access(validatedFilePath)).rejects.toThrow();
-      await expect(access(mappedFilePath)).rejects.toThrow();
+      await expect(
+        access(join(stores.outputDir, validatedFileKey)),
+      ).rejects.toThrow();
+      await expect(
+        access(join(stores.outputDir, mappedFileKey)),
+      ).rejects.toThrow();
     });
 
     it("bails on duplicate corrections for the same cell", async () => {
