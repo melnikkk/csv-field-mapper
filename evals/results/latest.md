@@ -1,16 +1,16 @@
 # Column mapping evaluation
 
-- Mode: `offline` (LLM not called; alias dictionary and title matching only)
-- Generated: 2026-11-28T13:49:07.094Z
+- Mode: `llm`
+- Generated: 2026-11-28T13:49:59.911Z
 
 | sample             | correct | incorrect | missed | spurious | precision | recall |
 | ------------------ | ------- | --------- | ------ | -------- | --------- | ------ |
 | alias-hits         | 3       | 0         | 0      | 0        | 100.0%    | 100.0% |
-| distractor-columns | 1       | 0         | 1      | 0        | 100.0%    | 50.0%  |
+| distractor-columns | 2       | 0         | 0      | 0        | 100.0%    | 100.0% |
 | exact-titles       | 3       | 0         | 0      | 0        | 100.0%    | 100.0% |
-| missing-optional   | 1       | 0         | 2      | 0        | 100.0%    | 33.3%  |
-| semantic-names     | 0       | 0         | 3      | 0        | 100.0%    | 0.0%   |
-| OVERALL (micro)    | 8       | 0         | 6      | 0        | 100.0%    | 57.1%  |
+| missing-optional   | 3       | 0         | 0      | 0        | 100.0%    | 100.0% |
+| semantic-names     | 3       | 0         | 0      | 0        | 100.0%    | 100.0% |
+| OVERALL (micro)    | 14      | 0         | 0      | 0        | 100.0%    | 100.0% |
 
 ## Per-sample detail
 
@@ -28,10 +28,10 @@ Every header is covered by the alias dictionary.
 
 One alias hit, one semantic match, and unrelated columns that must stay unmapped.
 
-| template column | expected | proposed   |
-| --------------- | -------- | ---------- |
-| name            | Product  | Product    |
-| price           | Cost     | _unmapped_ |
+| template column | expected | proposed |
+| --------------- | -------- | -------- |
+| name            | Product  | Product  |
+| price           | Cost     | Cost     |
 
 ### exact-titles
 
@@ -47,19 +47,19 @@ CSV headers equal the template titles, in a different order and casing.
 
 An optional template column has no counterpart in the CSV and must stay unmapped.
 
-| template column | expected      | proposed   |
-| --------------- | ------------- | ---------- |
-| name            | Full Name     | Full Name  |
-| email           | Contact Email | _unmapped_ |
-| phone           | Mobile        | _unmapped_ |
-| company         | _unmapped_    | _unmapped_ |
+| template column | expected      | proposed      |
+| --------------- | ------------- | ------------- |
+| name            | Full Name     | Full Name     |
+| email           | Contact Email | Contact Email |
+| phone           | Mobile        | Mobile        |
+| company         | _unmapped_    | _unmapped_    |
 
 ### semantic-names
 
 Headers have no alias entry; only semantic understanding resolves them.
 
-| template column | expected         | proposed   |
-| --------------- | ---------------- | ---------- |
-| name            | Item Description | _unmapped_ |
-| price           | Unit Cost        | _unmapped_ |
-| quantity        | Qty on hand      | _unmapped_ |
+| template column | expected         | proposed         |
+| --------------- | ---------------- | ---------------- |
+| name            | Item Description | Item Description |
+| price           | Unit Cost        | Unit Cost        |
+| quantity        | Qty on hand      | Qty on hand      |
