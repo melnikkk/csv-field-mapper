@@ -5,18 +5,21 @@ import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { recordMetrics } from "../../../metrics/record";
 import { cleanupIntermediateFiles } from "../../shared/utils/cleanupIntermediateFiles";
+import { getOutputFilePath } from "../../shared/storage";
 
 export const generateMetricsReportStep = createStep({
   id: "generate-metrics-report-step",
   inputSchema: z.object({
-    outputFilePath: z.string(),
+    outputFileKey: z.string(),
     autoFixed: cellValidationResultsSchema,
     appliedFixes: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
-    intermediateFilePaths: z.array(z.string().optional()),
+    intermediateFileKeys: z.array(z.string().optional()),
   }),
   outputSchema: z.object({
+    outputFileKey: z.string(),
     outputFilePath: z.string(),
+    metricsFileKey: z.string(),
     metricsFilePath: z.string(),
     autoFixed: cellValidationResultsSchema,
     appliedFixes: cellValidationResultsSchema,
@@ -25,15 +28,14 @@ export const generateMetricsReportStep = createStep({
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, mastra, runId }) => {
     const {
-      outputFilePath,
+      outputFileKey,
       autoFixed,
       appliedFixes,
       approvedMappings,
-      intermediateFilePaths,
+      intermediateFileKeys,
     } = inputData;
 
-    const metricsFilePath = await recordMetrics({
-      outputFilePath,
+    const metricsFileKey = await recordMetrics({
       autoFixed,
       appliedFixes,
       ...state,
@@ -42,12 +44,14 @@ export const generateMetricsReportStep = createStep({
     });
 
     await cleanupIntermediateFiles(
-      intermediateFilePaths.filter((path) => path !== outputFilePath),
+      intermediateFileKeys.filter((key) => key !== outputFileKey),
     );
 
     return {
-      outputFilePath,
-      metricsFilePath,
+      outputFileKey,
+      outputFilePath: getOutputFilePath(outputFileKey),
+      metricsFileKey,
+      metricsFilePath: getOutputFilePath(metricsFileKey),
       autoFixed,
       appliedFixes,
       approvedMappings,

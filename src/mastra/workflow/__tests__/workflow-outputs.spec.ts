@@ -1,0 +1,116 @@
+import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
+import { readdir, readFile, writeFile } from "fs/promises";
+import { join } from "path";
+import { Mastra } from "@mastra/core";
+import { LibSQLStore } from "@mastra/libsql";
+import { createTempStores } from "../shared/testUtils/tempStores";
+
+const mockGenerateText = mock((_args?: unknown): Promise<unknown> => {
+  throw new Error("unexpected");
+});
+
+mock.module("ai", () => ({
+  generateText: mockGenerateText,
+  Output: { object: ({ schema }: { schema: unknown }) => schema },
+}));
+mock.module("../../models", () => ({ geminiFlash: "mock-gemini" }));
+
+import { csvFieldMapperWorkflow } from "../index";
+import type { WorkflowInputData } from "../shared/schemas/workflowInputSchema";
+
+const template: WorkflowInputData["template"] = {
+  maxFileSize: 1_000_000,
+  columns: [
+    { title: "Full Name", required: true },
+    { title: "Email", required: true },
+  ],
+};
+
+describe("workflow outputs", () => {
+  const stores = createTempStores();
+
+  beforeAll(async () => {
+    await writeFile(
+      join(stores.inputDir, "people.csv"),
+      "who,mail\nAda,ada@example.com\n",
+      "utf-8",
+    );
+    mockGenerateText.mockResolvedValue({
+      output: {
+        mappings: [
+          {
+            csvHeader: "who",
+            templateColumnTitle: "Full Name",
+            confidence: 0.6,
+          },
+          { csvHeader: "mail", templateColumnTitle: "Email", confidence: 0.6 },
+        ],
+      },
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+  });
+
+  afterAll(stores.cleanup);
+
+  it("writes the final CSV and metrics into OUTPUT_DIR and removes intermediates", async () => {
+    const mastra = new Mastra({
+      workflows: { csvFieldMapperWorkflow },
+      storage: new LibSQLStore({ id: "outputs-test", url: "file::memory:" }),
+    });
+    const run = await mastra.getWorkflow("csvFieldMapperWorkflow").createRun();
+
+    let result = await run.start({
+      inputData: { fileKey: "people.csv", template },
+    });
+
+    for (let resumes = 0; result.status === "suspended"; resumes++) {
+      expect(resumes).toBeLessThan(5);
+      const [stepPath] = result.suspended;
+      result = await run.resume({
+        step: stepPath[stepPath.length - 1],
+        resumeData: { action: "approve" },
+      });
+    }
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") return;
+
+    const { outputFileKey, outputFilePath, metricsFileKey, metricsFilePath } =
+      result.result;
+    expect(outputFilePath).toBe(join(stores.outputDir, outputFileKey!));
+    expect(metricsFilePath).toBe(join(stores.outputDir, metricsFileKey!));
+    expect(await readFile(outputFilePath!, "utf-8")).toBe(
+      "Full Name,Email\r\nAda,ada@example.com",
+    );
+    expect(
+      JSON.parse(await readFile(metricsFilePath!, "utf-8")),
+    ).toHaveProperty("scores");
+    expect((await readdir(stores.outputDir)).sort()).toEqual(
+      [outputFileKey!, metricsFileKey!].sort(),
+    );
+    expect(await readdir(stores.inputDir)).toEqual(["people.csv"]);
+  });
+
+  it("bails with a reason for an input key outside INPUT_DIR and still writes metrics", async () => {
+    const mastra = new Mastra({
+      workflows: { csvFieldMapperWorkflow },
+      storage: new LibSQLStore({ id: "outputs-test-2", url: "file::memory:" }),
+    });
+    const run = await mastra.getWorkflow("csvFieldMapperWorkflow").createRun();
+
+    const before = await readdir(stores.outputDir);
+    const result = await run.start({
+      inputData: { fileKey: "../people.csv", template },
+    });
+
+    expect(result.status).toBe("success");
+    expect(result.status === "success" && result.result.reason).toContain(
+      "input store",
+    );
+    const added = (await readdir(stores.outputDir)).filter(
+      (name) => !before.includes(name),
+    );
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatch(/^csv-mapper-metrics-.*\.json$/);
+  });
+});

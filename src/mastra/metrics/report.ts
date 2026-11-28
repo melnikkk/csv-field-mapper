@@ -1,5 +1,4 @@
-import { writeFile } from "fs/promises";
-import { dirname, join } from "path";
+import { getOutputStore } from "../workflow/shared/storage";
 import type { RunMetrics } from "./schemas";
 import { MAX_EXPECTED_HITL, TOKEN_BUDGET } from "./constants";
 
@@ -39,17 +38,11 @@ export function computeScores(metrics: RunMetrics): {
   return { mappingCoverage, efficiency, hitlBurden };
 }
 
-export async function writeMetricsReport(
-  metrics: RunMetrics,
-  outputFilePath: string,
-): Promise<string> {
+export async function writeMetricsReport(metrics: RunMetrics): Promise<string> {
   const scores = computeScores(metrics);
   const { runId, timestamp, implementation, ...rest } = metrics;
   const report = { runId, timestamp, implementation, scores, metrics: rest };
-  const metricsFilePath = join(
-    dirname(outputFilePath),
-    `csv-mapper-metrics-${runId}.json`,
-  );
-  await writeFile(metricsFilePath, JSON.stringify(report, null, 2), "utf-8");
-  return metricsFilePath;
+  const metricsFileKey = `csv-mapper-metrics-${runId}.json`;
+  await getOutputStore().put(metricsFileKey, JSON.stringify(report, null, 2));
+  return metricsFileKey;
 }

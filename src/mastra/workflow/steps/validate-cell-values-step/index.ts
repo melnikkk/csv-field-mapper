@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { createStep } from "@mastra/core/workflows";
-import { mkdir, readFile, writeFile } from "fs/promises";
-import { join } from "path";
 import { randomUUID } from "crypto";
-import { getOutputsDirPath } from "../../shared/utils/getOutputsDirPath";
+import { getOutputStore } from "../../shared/storage";
 import Papa from "papaparse";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import {
@@ -18,21 +16,22 @@ import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 export const validateCellValuesStep = createStep({
   id: "validate-cell-values-step",
   inputSchema: z.object({
-    mappedFilePath: z.string(),
+    mappedFileKey: z.string(),
     templateColumns: templateColumnsSchema,
     approvedMappings: mappingResultsSchema,
   }),
   outputSchema: z.object({
-    validatedFilePath: z.string(),
+    validatedFileKey: z.string(),
     autoFixed: cellValidationResultsSchema,
     needsReview: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
   }),
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, setState }) => {
-    const { mappedFilePath, templateColumns, approvedMappings } = inputData;
+    const { mappedFileKey, templateColumns, approvedMappings } = inputData;
 
-    const content = await readFile(mappedFilePath, "utf-8");
+    const outputStore = getOutputStore();
+    const content = await outputStore.get(mappedFileKey);
     const { data } = Papa.parse<Array<string>>(content, {
       header: false,
       skipEmptyLines: true,
@@ -92,17 +91,11 @@ export const validateCellValuesStep = createStep({
       }
     }
 
-    const outputsDir = getOutputsDirPath();
-    await mkdir(outputsDir, { recursive: true });
-    const validatedFilePath = join(
-      outputsDir,
-      `csv-mapper-validated-${randomUUID()}.csv`,
-    );
+    const validatedFileKey = `csv-mapper-validated-${randomUUID()}.csv`;
 
-    await writeFile(
-      validatedFilePath,
+    await outputStore.put(
+      validatedFileKey,
       Papa.unparse([headers, ...outputRows]),
-      "utf-8",
     );
 
     await setState({
@@ -116,6 +109,6 @@ export const validateCellValuesStep = createStep({
       },
     });
 
-    return { validatedFilePath, autoFixed, needsReview, approvedMappings };
+    return { validatedFileKey, autoFixed, needsReview, approvedMappings };
   },
 });
