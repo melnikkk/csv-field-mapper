@@ -1,0 +1,33 @@
+{
+  "name": "semantic-names",
+  "description": "Headers have no alias entry; only semantic understanding resolves them.",
+  "headerRow": ["Item Description", "Unit Cost", "Qty on hand"],
+  "sampleRows": [
+    ["Blue widget", "9.99", "120"],
+    ["Red gadget", "19.50", "35"]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "name",
+        "required": true,
+        "description": "Product display name"
+      },
+      {
+        "title": "price",
+        "required": true,
+        "description": "Unit price as a decimal number"
+      },
+      {
+        "title": "quantity",
+        "required": true,
+        "description": "Units currently in stock"
+      }
+    ]
+  },
+  "expected": {
+    "name": "Item Description",
+    "price": "Unit Cost",
+    "quantity": "Qty on hand"
+  }
+}

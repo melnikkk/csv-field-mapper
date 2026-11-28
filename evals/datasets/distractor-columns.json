@@ -1,0 +1,31 @@
+{
+  "name": "distractor-columns",
+  "description": "One alias hit, one semantic match, and unrelated columns that must stay unmapped.",
+  "headerRow": [
+    "Product",
+    "Cost",
+    "Internal Notes",
+    "Warehouse Bin",
+    "Last Audited By"
+  ],
+  "sampleRows": [
+    ["Widget", "9.99", "reorder soon", "A-14", "Jordan"],
+    ["Gadget", "19.50", "", "C-02", "Sam"]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "name",
+        "required": true,
+        "description": "Product display name"
+      },
+      {
+        "title": "price",
+        "required": true,
+        "description": "Unit price as a decimal number"
+      }
+    ],
+    "aliasDictionary": { "name": ["product"] }
+  },
+  "expected": { "name": "Product", "price": "Cost" }
+}

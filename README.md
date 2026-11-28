@@ -24,15 +24,16 @@ bun run demo
 
 To drive the workflow interactively, run `bun run dev` and open [http://localhost:4111](http://localhost:4111) for Mastra Studio.
 
-| Script              | Purpose                            |
-| ------------------- | ---------------------------------- |
-| `bun run dev`       | Start Mastra Studio                |
-| `bun run build`     | Build a production server          |
-| `bun run demo`      | End-to-end run on the sample CSV   |
-| `bun run test`      | Unit tests (`bun test --isolate`)  |
-| `bun run lint`      | oxlint                             |
-| `bun run fmt:check` | oxfmt check (`bun run fmt` to fix) |
-| `bun run typecheck` | `tsc --noEmit`                     |
+| Script              | Purpose                             |
+| ------------------- | ----------------------------------- |
+| `bun run dev`       | Start Mastra Studio                 |
+| `bun run build`     | Build a production server           |
+| `bun run demo`      | End-to-end run on the sample CSV    |
+| `bun run eval`      | Mapping-accuracy eval (`--offline`) |
+| `bun run test`      | Unit tests (`bun test --isolate`)   |
+| `bun run lint`      | oxlint                              |
+| `bun run fmt:check` | oxfmt check (`bun run fmt` to fix)  |
+| `bun run typecheck` | `tsc --noEmit`                      |
 
 ## Design decisions
 
@@ -228,6 +229,35 @@ The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `ge
 
 `src/mastra/index.ts` swaps DuckDB's observability store into the LibSQL storage because the LibSQL observability store does not implement metric aggregation queries.
 
+The `mappingCoverage` score only measures how many template columns received a mapping, not whether the mapping is right. Correctness is measured by the offline evaluation below.
+
+## Evaluation
+
+`bun run eval` measures column-mapping correctness against labelled datasets in `evals/datasets/*.json`. Each sample holds a CSV header row, sample rows, a template (columns and optional alias dictionary) and an `expected` map from every template column title to its correct CSV header, or `null` if it must stay unmapped. Datasets are validated with a Zod schema (`evals/dataset.ts`).
+
+The five samples cover: exact titles, alias dictionary hits, semantic names only an LLM can resolve (`Unit Cost` to `price`, `Qty on hand` to `quantity`), distractor columns that must stay unmapped, and a missing optional column.
+
+For each sample the real `proposeColumnMappingStep` runs and each template column is classified:
+
+| Outcome   | Meaning                                        |
+| --------- | ---------------------------------------------- |
+| correct   | mapped to the expected header                  |
+| incorrect | mapped to a header other than the expected one |
+| missed    | expected a header but left unmapped            |
+| spurious  | expected `null` but mapped to some header      |
+
+- precision = correct / (correct + incorrect + spurious)
+- recall = correct / (correct + incorrect + missed)
+
+Overall figures are micro-averaged: counts are summed across samples before the ratios are taken. A ratio with an empty denominator is reported as 100%.
+
+```shell
+bun run eval            # LLM mode: needs GOOGLE_GENERATIVE_AI_API_KEY, calls Gemini
+bun run eval --offline  # no network: alias dictionary and title matching only
+```
+
+Offline mode stubs the LLM call, so semantic samples score 0% recall; it is a floor for the deterministic part of the pipeline. Each run overwrites `evals/results/latest.json` and [`evals/results/latest.md`](evals/results/latest.md), both tagged with `mode: "offline" | "llm"`.
+
 ## Project Structure
 
 ```
@@ -241,6 +271,8 @@ src/mastra/
     └── steps/                        # One directory per step (see Workflow steps)
 samples/                              # Sample CSVs and samples/templates/products.json
 scripts/demo.ts                       # bun run demo
+scripts/eval.ts                       # bun run eval
+evals/                                # Mapping-accuracy datasets, scoring, results
 ```
 
 ## License

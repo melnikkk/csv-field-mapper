@@ -8,6 +8,7 @@
     "build": "mastra build",
     "start": "mastra start",
     "demo": "bun run scripts/demo.ts",
+    "eval": "bun run scripts/eval.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",

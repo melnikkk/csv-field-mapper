@@ -1,0 +1,32 @@
+{
+  "name": "missing-optional",
+  "description": "An optional template column has no counterpart in the CSV and must stay unmapped.",
+  "headerRow": ["Full Name", "Contact Email", "Mobile"],
+  "sampleRows": [
+    ["Ada Lovelace", "ada@example.com", "+44 20 7946 0000"],
+    ["Alan Turing", "alan@example.com", "+44 20 7946 0001"]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "name",
+        "required": true,
+        "description": "Person's full name"
+      },
+      { "title": "email", "required": true, "description": "Email address" },
+      { "title": "phone", "required": false, "description": "Phone number" },
+      {
+        "title": "company",
+        "required": false,
+        "description": "Employer or organisation name"
+      }
+    ],
+    "aliasDictionary": { "name": ["full name"] }
+  },
+  "expected": {
+    "name": "Full Name",
+    "email": "Contact Email",
+    "phone": "Mobile",
+    "company": null
+  }
+}
