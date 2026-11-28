@@ -9,14 +9,17 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      HUSKY: "0"
+      LEFTHOOK: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
+      - name: Ensure no LLM API key is present
+        run: test -z "$GOOGLE_GENERATIVE_AI_API_KEY"
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run fmt:check
       - run: bun run typecheck
       - run: bun run test
+      - run: bun run eval --offline
