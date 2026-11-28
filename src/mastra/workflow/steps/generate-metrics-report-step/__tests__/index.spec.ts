@@ -106,6 +106,7 @@ describe("generateMetricsReportStep", () => {
 
   it("returns the output key, its absolute path and mappings unchanged", async () => {
     const result = await execute(baseInput);
+    expect(result.status).toBe("completed");
     expect(result.outputFileKey).toBe(baseInput.outputFileKey);
     expect(result.outputFilePath).toBe(
       join(stores.outputDir, baseInput.outputFileKey),
