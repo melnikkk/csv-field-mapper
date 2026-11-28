@@ -36,7 +36,7 @@ bun test      # Run unit tests
 | `src/mastra/workflow/steps/generate-metrics-report-step/`   | Build the metrics report at the end of the workflow                                                                 |
 | `src/mastra/workflow/shared/schemas/`                       | Shared Zod schemas: template, mapping, rows, validation, workflow I/O                                               |
 | `src/mastra/workflow/shared/utils/`                         | Shared helpers, e.g. `getOutputsDirPath`                                                                            |
-| `src/mastra/metrics/`                                       | Metrics recording, report, and scorers (mapping accuracy, efficiency, HITL burden)                                  |
+| `src/mastra/metrics/`                                       | Metrics recording, report, and scorers (mapping coverage, efficiency, HITL burden)                                  |
 | `src/mastra/workflow/outputs/`                              | Runtime output CSVs (gitignored, created at run time; see `getOutputsDirPath`)                                      |
 | `samples/`                                                  | Test CSVs: well-formed, aliased, large, special chars                                                               |
 

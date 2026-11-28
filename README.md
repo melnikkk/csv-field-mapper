@@ -4,7 +4,7 @@
 
 A Mastra workflow that accepts an arbitrary CSV, maps its columns to a known template, suspends for human confirmation when mappings are not fully confident, validates every cell, proposes AI-assisted fixes for cells that fail validation, and suspends again for human approval before writing the final output.
 
-After each run a JSON metrics report is written alongside the output CSV and three Mastra scorers (mapping accuracy, efficiency, HITL burden) persist scores to the database, providing the foundation for a fair comparison with a future agent implementation.
+After each run a JSON metrics report is written alongside the output CSV and three Mastra scorers (mapping coverage, efficiency, HITL burden) persist scores to the database, providing the foundation for a fair comparison with a future agent implementation.
 
 <!-- TODO: Studio suspend/resume GIF -->
 
@@ -192,7 +192,7 @@ Each run produces a `csv-mapper-metrics-<runId>.json` file alongside the output 
   "timestamp": "…",
   "implementation": "workflow",
   "scores": {
-    "mappingAccuracy": 0.91,
+    "mappingCoverage": 0.91,
     "efficiency": 0.78,
     "hitlBurden": 0.83
   },

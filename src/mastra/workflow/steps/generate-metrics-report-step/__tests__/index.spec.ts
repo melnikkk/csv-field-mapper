@@ -12,14 +12,14 @@ const mockWriteMetricsReport = mock((metrics: any, outputFilePath: string) =>
 mock.module("../../../../metrics/report", () => ({
   writeMetricsReport: mockWriteMetricsReport,
   computeScores: () => ({
-    mappingAccuracy: 0.9,
+    mappingCoverage: 0.9,
     efficiency: 0.8,
     hitlBurden: 1.0,
   }),
 }));
 
-mock.module("../../../../metrics/scorers/mappingAccuracy", () => ({
-  mappingAccuracyScorer: { run: mock(() => Promise.resolve({ score: 0.9 })) },
+mock.module("../../../../metrics/scorers/mappingCoverage", () => ({
+  mappingCoverageScorer: { run: mock(() => Promise.resolve({ score: 0.9 })) },
 }));
 mock.module("../../../../metrics/scorers/efficiency", () => ({
   efficiencyScorer: { run: mock(() => Promise.resolve({ score: 0.8 })) },
