@@ -7,6 +7,7 @@ mock.module("../../../../metrics/record", () => ({
 }));
 
 import { approveColumnMappingStep } from "../index";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 import type { MappingResults } from "../../../shared/schemas/mappingSchema";
 
 const makeMapping = (
@@ -18,24 +19,35 @@ const makeMapping = (
   confidence,
 });
 
-const runExecute = (params: {
+const STARTED_AT = "2026-01-01T00:00:00.000Z";
+
+const runExecute = async (params: {
   inputData: {
     mappingResults: MappingResults;
     templateColumns?: Array<MappingResults[number]["templateColumn"]>;
     headerRow?: string[];
-    startedAt?: string;
-    totalTemplateColumns?: number;
-    _runMetrics?: Record<string, unknown>;
   };
   resumeData?: unknown;
   suspend?: (payload: unknown) => unknown;
   bail?: (payload: unknown) => unknown;
-}) =>
-  (approveColumnMappingStep as any).execute({
+}) => {
+  const harness = createStateHarness({
+    startedAt: STARTED_AT,
+    totalTemplateColumns: 2,
+    runMetrics: {
+      cellValidationCounts: { autoFixedCount: 1, needsReviewCount: 0 },
+    },
+  });
+  const result = await (approveColumnMappingStep as any).execute({
     suspend: () => {},
     bail: () => {},
+    state: harness.state,
+    setState: harness.setState,
     ...params,
   });
+
+  return { result, harness };
+};
 
 describe("approveColumnMappingStep", () => {
   beforeEach(() => mockRecordMetrics.mockClear());
@@ -45,22 +57,18 @@ describe("approveColumnMappingStep", () => {
       const mappings = [makeMapping(1), makeMapping(1, "Email")];
       const suspend = mock(() => {});
 
-      const result = await runExecute({
-        inputData: { mappingResults: mappings, _runMetrics: {} },
+      const { result, harness } = await runExecute({
+        inputData: { mappingResults: mappings },
         suspend,
       });
 
       expect(suspend).not.toHaveBeenCalled();
-      expect(result).toEqual({
-        approvedMappings: mappings,
-        _runMetrics: {
-          approveMappingHitl: { suspended: false, revisionCount: 0 },
-        },
+      expect(result).toEqual({ approvedMappings: mappings });
+      expect(harness.state.runMetrics).toEqual({
+        cellValidationCounts: { autoFixedCount: 1, needsReviewCount: 0 },
+        approveMappingHitl: { suspended: false, revisionCount: 0 },
       });
-      expect(result._runMetrics.approveMappingHitl).toEqual({
-        suspended: false,
-        revisionCount: 0,
-      });
+      expect(harness.state.startedAt).toBe(STARTED_AT);
     });
 
     it("auto-approves when only an optional column is unmapped", async () => {
@@ -74,8 +82,8 @@ describe("approveColumnMappingStep", () => {
       ];
       const suspend = mock(() => {});
 
-      const result = await runExecute({
-        inputData: { mappingResults: mappings, _runMetrics: {} },
+      const { result } = await runExecute({
+        inputData: { mappingResults: mappings },
         suspend,
       });
 
@@ -131,14 +139,22 @@ describe("approveColumnMappingStep", () => {
       await runExecute({
         inputData: {
           mappingResults: [makeMapping(0.8)],
-          startedAt: new Date().toISOString(),
-          totalTemplateColumns: 1,
         },
         resumeData: { action: "abort" },
         bail,
       });
 
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
+      expect(mockRecordMetrics).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startedAt: STARTED_AT,
+          totalTemplateColumns: 2,
+          runMetrics: {
+            cellValidationCounts: { autoFixedCount: 1, needsReviewCount: 0 },
+            approveMappingHitl: { suspended: true, revisionCount: 0 },
+          },
+        }),
+      );
 
       expect(bail).toHaveBeenCalledWith({
         outputFilePath: undefined,
@@ -155,7 +171,6 @@ describe("approveColumnMappingStep", () => {
       mappingResults,
       templateColumns: columns,
       headerRow,
-      _runMetrics: {},
     });
 
     it("applies corrections over the proposal with confidence 1 and keeps untouched mappings", async () => {
@@ -165,7 +180,7 @@ describe("approveColumnMappingStep", () => {
       ];
       const suspend = mock(() => {});
 
-      const result = await runExecute({
+      const { result, harness } = await runExecute({
         inputData: reviseInput(proposed),
         resumeData: {
           action: "revise",
@@ -182,14 +197,15 @@ describe("approveColumnMappingStep", () => {
           { templateColumn: columns[0], csvHeader: "name", confidence: 0.6 },
           { templateColumn: columns[1], csvHeader: "email", confidence: 1 },
         ],
-        _runMetrics: {
-          approveMappingHitl: { suspended: true, revisionCount: 1 },
-        },
+      });
+      expect(harness.state.runMetrics.approveMappingHitl).toEqual({
+        suspended: true,
+        revisionCount: 1,
       });
     });
 
     it("allows unmapping a column with a null csvHeader", async () => {
-      const result = await runExecute({
+      const { result } = await runExecute({
         inputData: reviseInput([makeMapping(0.5, "Name")]),
         resumeData: {
           action: "revise",
@@ -205,7 +221,7 @@ describe("approveColumnMappingStep", () => {
     });
 
     it("rebuilds templateColumn from the template, ignoring injected columns", async () => {
-      const result = await runExecute({
+      const { result } = await runExecute({
         inputData: reviseInput([makeMapping(0.5, "Name")]),
         resumeData: {
           action: "revise",
@@ -264,8 +280,6 @@ describe("approveColumnMappingStep", () => {
       await runExecute({
         inputData: {
           ...reviseInput([makeMapping(0.5, "Name")]),
-          startedAt: new Date().toISOString(),
-          totalTemplateColumns: 2,
         },
         resumeData: { action: "revise", correctedMappings: corrections },
         bail,
@@ -280,18 +294,13 @@ describe("approveColumnMappingStep", () => {
     it("returns approvedMappings from inputData on approve action", async () => {
       const mappings = [makeMapping(0.8), makeMapping(1, "Email")];
 
-      const result = await runExecute({
-        inputData: { mappingResults: mappings, _runMetrics: {} },
+      const { result, harness } = await runExecute({
+        inputData: { mappingResults: mappings },
         resumeData: { action: "approve" },
       });
 
-      expect(result).toEqual({
-        approvedMappings: mappings,
-        _runMetrics: {
-          approveMappingHitl: { suspended: true, revisionCount: 0 },
-        },
-      });
-      expect(result._runMetrics.approveMappingHitl).toEqual({
+      expect(result).toEqual({ approvedMappings: mappings });
+      expect(harness.state.runMetrics.approveMappingHitl).toEqual({
         suspended: true,
         revisionCount: 0,
       });

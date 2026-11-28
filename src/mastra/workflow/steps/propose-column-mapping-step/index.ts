@@ -22,7 +22,7 @@ import {
   generateTextWithRetry,
   getErrorMessage,
 } from "../../shared/utils/generateTextWithRetry";
-import { runMetricsAccumulatorSchema } from "../../../metrics/schemas";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 
 export const proposeColumnMappingStep = createStep({
   id: "propose-column-mapping",
@@ -34,9 +34,9 @@ export const proposeColumnMappingStep = createStep({
   }),
   outputSchema: z.object({
     mappingResults: mappingResultsSchema,
-    _runMetrics: runMetricsAccumulatorSchema,
   }),
-  execute: async ({ inputData }) => {
+  stateSchema: workflowStateSchema,
+  execute: async ({ inputData, state, setState }) => {
     const { headerRow, templateColumns, aliasDictionary, sampleRows } =
       inputData;
 
@@ -65,9 +65,10 @@ export const proposeColumnMappingStep = createStep({
       unmappedTemplateColumnTitles.length === 0 ||
       unresolvedHeadersWithSamples.length === 0
     ) {
-      return {
-        mappingResults,
-        _runMetrics: {
+      await setState({
+        ...state,
+        runMetrics: {
+          ...state.runMetrics,
           columnMappingLlm: {
             aliasDictMapped: aliasDictMappedHeaders.size,
             llmMapped: 0,
@@ -79,7 +80,9 @@ export const proposeColumnMappingStep = createStep({
             durationMs: 0,
           },
         },
-      };
+      });
+
+      return { mappingResults };
     }
 
     const t0 = performance.now();
@@ -137,9 +140,10 @@ export const proposeColumnMappingStep = createStep({
           llmMappedCount
         : null;
 
-    return {
-      mappingResults,
-      _runMetrics: {
+    await setState({
+      ...state,
+      runMetrics: {
+        ...state.runMetrics,
         columnMappingLlm: {
           aliasDictMapped: aliasDictMappedHeaders.size,
           llmMapped: llmMappedCount,
@@ -152,6 +156,8 @@ export const proposeColumnMappingStep = createStep({
           ...(llmError !== undefined && { llmError }),
         },
       },
-    };
+    });
+
+    return { mappingResults };
   },
 });

@@ -28,13 +28,16 @@ type Mapping = {
 function runStepRaw(inputData: {
   filePath: string;
   approvedMappings: Array<Mapping>;
-  startedAt?: string;
-  totalTemplateColumns?: number;
 }): Promise<unknown> {
   let bailArg: unknown;
   return applyColumnMappingStep
     .execute({
       inputData,
+      state: {
+        runMetrics: {},
+        startedAt: "2026-01-01T00:00:00.000Z",
+        totalTemplateColumns: 2,
+      },
       bail: (r: unknown) => {
         bailArg = r;
         return r;
@@ -57,6 +60,11 @@ function runStep(inputData: {
 }): Promise<StepOutput> {
   return applyColumnMappingStep.execute({
     inputData,
+    state: {
+      runMetrics: {},
+      startedAt: "2026-01-01T00:00:00.000Z",
+      totalTemplateColumns: 2,
+    },
     bail: (r: unknown) => r,
   } as any) as Promise<StepOutput>;
 }
@@ -269,6 +277,13 @@ describe("applyColumnMappingStep", () => {
 
       expect(result).toEqual({ reason: "Required columns not mapped: SKU" });
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
+      expect(mockRecordMetrics).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startedAt: "2026-01-01T00:00:00.000Z",
+          totalTemplateColumns: 2,
+          runMetrics: {},
+        }),
+      );
     });
 
     it("includes missing required column titles in bail reason", async () => {
