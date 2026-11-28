@@ -53,7 +53,7 @@ const execute = async (needsReview: Array<Cell>) => {
       autoFixed: [],
       approvedMappings: [],
       templateColumns,
-      validatedFilePath: "/tmp/x.csv",
+      validatedFileKey: "x.csv",
     },
     state: harness.state,
     setState: harness.setState,

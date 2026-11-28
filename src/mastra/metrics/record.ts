@@ -1,4 +1,3 @@
-import { join } from "path";
 import type { Mastra } from "@mastra/core";
 import type { CellValidationResults } from "../workflow/shared/schemas/validationSchema";
 import type { RunMetricsAccumulator } from "./schemas";
@@ -8,10 +7,8 @@ import { mappingCoverageScorer } from "./scorers/mappingCoverage";
 import { efficiencyScorer } from "./scorers/efficiency";
 import { hitlBurdenScorer } from "./scorers/hitlBurden";
 import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../workflow/shared/constants";
-import { getOutputsDirPath } from "../workflow/shared/utils/getOutputsDirPath";
 
 interface RecordMetricsInput {
-  outputFilePath?: string;
   autoFixed?: CellValidationResults;
   appliedFixes?: CellValidationResults;
   startedAt: string;
@@ -26,7 +23,6 @@ export async function recordMetrics(
   input: RecordMetricsInput,
 ): Promise<string> {
   const {
-    outputFilePath,
     autoFixed = [],
     appliedFixes = [],
     startedAt,
@@ -115,12 +111,7 @@ export async function recordMetrics(
 
   runMetricsSchema.parse(runMetrics);
 
-  const resolvedOutputFilePath =
-    outputFilePath ?? join(getOutputsDirPath(), "abort.csv");
-  const metricsFilePath = await writeMetricsReport(
-    runMetrics,
-    resolvedOutputFilePath,
-  );
+  const metricsFileKey = await writeMetricsReport(runMetrics);
 
   if (mastra) {
     const scoresStore = await mastra.getStorage()?.getStore("scores");
@@ -149,5 +140,5 @@ export async function recordMetrics(
     }
   }
 
-  return metricsFilePath;
+  return metricsFileKey;
 }

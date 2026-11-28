@@ -4,7 +4,7 @@ import { mastra } from "../src/mastra";
 import { templateSchema } from "../src/mastra/workflow/shared/schemas/templateSchema";
 import type { WorkflowInputData } from "../src/mastra/workflow/shared/schemas/workflowInputSchema";
 
-const SAMPLE_CSV_PATH = resolve(import.meta.dir, "../samples/products.csv");
+const SAMPLE_FILE_KEY = "products.csv";
 const TEMPLATE_PATH = resolve(
   import.meta.dir,
   "../samples/templates/products.json",
@@ -21,7 +21,7 @@ const main = async (): Promise<void> => {
     JSON.parse(await readFile(TEMPLATE_PATH, "utf-8")),
   );
   const inputData: Omit<WorkflowInputData, "startedAt"> = {
-    filePath: SAMPLE_CSV_PATH,
+    fileKey: SAMPLE_FILE_KEY,
     template,
   };
 

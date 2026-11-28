@@ -40,7 +40,7 @@ describe("templateSchema regex validators", () => {
 
   it("is enforced by workflowInputDataSchema", () => {
     const result = workflowInputDataSchema.safeParse({
-      filePath: "x.csv",
+      fileKey: "x.csv",
       template: templateWithPattern("(unclosed"),
     });
 

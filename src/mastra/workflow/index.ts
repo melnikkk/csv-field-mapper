@@ -34,7 +34,7 @@ csvFieldMapperWorkflow
     });
 
     return {
-      filePath: inputData.filePath,
+      fileKey: inputData.fileKey,
       maxFileSize: inputData.template.maxFileSize,
     };
   })
@@ -53,12 +53,12 @@ csvFieldMapperWorkflow
   }))
   .then(approveColumnMappingStep)
   .map(async ({ inputData, getInitData }) => ({
-    filePath: getInitData<WorkflowInputData>().filePath,
+    fileKey: getInitData<WorkflowInputData>().fileKey,
     approvedMappings: inputData.approvedMappings,
   }))
   .then(applyColumnMappingStep)
   .map(async ({ inputData, getInitData }) => ({
-    mappedFilePath: inputData.mappedFilePath,
+    mappedFileKey: inputData.mappedFileKey,
     approvedMappings: inputData.approvedMappings,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
   }))
@@ -67,7 +67,7 @@ csvFieldMapperWorkflow
     needsReview: inputData.needsReview,
     autoFixed: inputData.autoFixed,
     approvedMappings: inputData.approvedMappings,
-    validatedFilePath: inputData.validatedFilePath,
+    validatedFileKey: inputData.validatedFileKey,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
   }))
   .then(proposeCellValuesFixesStep)
@@ -75,16 +75,16 @@ csvFieldMapperWorkflow
     proposedFixes: inputData.proposedFixes,
     autoFixed: inputData.autoFixed,
     approvedMappings: inputData.approvedMappings,
-    validatedFilePath: inputData.validatedFilePath,
+    validatedFileKey: inputData.validatedFileKey,
     templateColumns: getInitData<WorkflowInputData>().template.columns,
   }))
   .then(approveCellValuesFixesStep)
   .then(applyCellValuesFixesStep)
   .map(async ({ inputData, getStepResult }) => ({
-    outputFilePath: inputData.outputFilePath,
-    intermediateFilePaths: [
-      getStepResult(applyColumnMappingStep).mappedFilePath,
-      getStepResult(validateCellValuesStep).validatedFilePath,
+    outputFileKey: inputData.outputFileKey,
+    intermediateFileKeys: [
+      getStepResult(applyColumnMappingStep).mappedFileKey,
+      getStepResult(validateCellValuesStep).validatedFileKey,
     ],
     autoFixed: inputData.autoFixed,
     appliedFixes: inputData.appliedFixes,

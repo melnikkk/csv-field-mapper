@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
-import { tmpdir } from "os";
+import { readFile, writeFile } from "fs/promises";
 import { join } from "path";
 import { Mastra } from "@mastra/core";
 import { LibSQLStore } from "@mastra/libsql";
@@ -17,6 +16,10 @@ mock.module("../../models", () => ({ geminiFlash: "mock-gemini" }));
 
 import { csvFieldMapperWorkflow } from "../index";
 import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../shared/constants";
+import {
+  createTempStores,
+  type TempStores,
+} from "../shared/testUtils/tempStores";
 import type { WorkflowInputData } from "../shared/schemas/workflowInputSchema";
 
 const template: WorkflowInputData["template"] = {
@@ -30,24 +33,19 @@ const template: WorkflowInputData["template"] = {
 const HUMAN_DELAY_MS = 80;
 
 describe("metrics identity and timing", () => {
-  let dir: string;
-  let filePath: string;
+  let stores: TempStores;
   let metricsFilePath: string | undefined;
-  const originalInputDir = process.env.INPUT_DIR;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "csv-mapper-identity-"));
-    filePath = join(dir, "input.csv");
-    await writeFile(filePath, "who,mail\nAda,ada@example.com\n", "utf-8");
-    process.env.INPUT_DIR = dir;
+    stores = createTempStores();
+    await writeFile(
+      join(stores.inputDir, "input.csv"),
+      "who,mail\nAda,ada@example.com\n",
+      "utf-8",
+    );
   });
 
-  afterAll(async () => {
-    if (originalInputDir === undefined) delete process.env.INPUT_DIR;
-    else process.env.INPUT_DIR = originalInputDir;
-    await rm(dir, { recursive: true, force: true });
-    if (metricsFilePath) await rm(metricsFilePath, { force: true });
-  });
+  afterAll(() => stores.cleanup());
 
   it("uses the workflow runId for the metrics file and saved scores, and records human wait", async () => {
     mockGenerateText.mockImplementation(() =>
@@ -77,7 +75,11 @@ describe("metrics identity and timing", () => {
     const run = await mastra.getWorkflow("csvFieldMapperWorkflow").createRun();
 
     let result = await run.start({
-      inputData: { filePath, template, startedAt: new Date().toISOString() },
+      inputData: {
+        fileKey: "input.csv",
+        template,
+        startedAt: new Date().toISOString(),
+      },
     });
     expect(result.status).toBe("suspended");
 
