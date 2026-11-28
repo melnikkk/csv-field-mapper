@@ -1,4 +1,6 @@
 import { Mastra } from "@mastra/core";
+import { PinoLogger } from "@mastra/loggers";
+import { LogLevel } from "@mastra/core/logger";
 import { LibSQLStore } from "@mastra/libsql";
 import { DuckDBStore } from "@mastra/duckdb";
 import { csvFieldMapperWorkflow } from "./workflow";
@@ -15,8 +17,17 @@ const duckdb = new DuckDBStore({ id: "csv-field-mapper-obs" });
 // Swap in DuckDB's observability store which has full support.
 storage.stores.observability = duckdb.observability;
 
+const resolveLogLevel = (): LogLevel => {
+  const level = process.env.LOG_LEVEL?.toLowerCase();
+  return Object.values(LogLevel).find((value) => value === level) ?? "info";
+};
+
 export const mastra = new Mastra({
   workflows: { csvFieldMapperWorkflow },
+  logger: new PinoLogger({
+    name: "csv-field-mapper",
+    level: resolveLogLevel(),
+  }),
   storage,
   scorers: {
     mappingCoverage: mappingCoverageScorer,

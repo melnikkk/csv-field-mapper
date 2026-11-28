@@ -11,6 +11,7 @@ import {
 import { applyFixer, createCellValidator } from "./utils";
 import { CellValueValidationStatus } from "./constants";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
+import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 
 export const validateCellValuesStep = createStep({
@@ -27,7 +28,7 @@ export const validateCellValuesStep = createStep({
     approvedMappings: mappingResultsSchema,
   }),
   stateSchema: workflowStateSchema,
-  execute: async ({ inputData, state, setState }) => {
+  execute: async ({ inputData, state, setState, mastra, runId }) => {
     const { mappedFileKey, templateColumns, approvedMappings } = inputData;
 
     const outputStore = getOutputStore();
@@ -96,6 +97,14 @@ export const validateCellValuesStep = createStep({
     await outputStore.put(
       validatedFileKey,
       Papa.unparse([headers, ...outputRows]),
+    );
+
+    getStepLogger(mastra, { step: "validate-cell-values", runId }).info(
+      "Cell values validated",
+      {
+        autoFixedCount: autoFixed.length,
+        needsReviewCount: needsReview.length,
+      },
     );
 
     await setState({
