@@ -113,14 +113,15 @@ const main = async (): Promise<void> => {
 
   console.log(formatConsoleTable(results));
 
+  const resultsBaseName = mode === "offline" ? "latest-offline" : "latest";
   await mkdir(RESULTS_DIR, { recursive: true });
   await writeFile(
-    join(RESULTS_DIR, "latest.json"),
+    join(RESULTS_DIR, `${resultsBaseName}.json`),
     JSON.stringify(results, null, 2),
     "utf-8",
   );
   await writeFile(
-    join(RESULTS_DIR, "latest.md"),
+    join(RESULTS_DIR, `${resultsBaseName}.md`),
     formatMarkdown(results),
     "utf-8",
   );
