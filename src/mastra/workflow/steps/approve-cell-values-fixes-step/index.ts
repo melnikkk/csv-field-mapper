@@ -7,6 +7,7 @@ import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { markSuspended, settleHumanWait } from "../../shared/utils/humanWait";
 import { recordMetrics } from "../../../metrics/record";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
+import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { reviseFixes } from "./reviseFixes";
 import { cleanupIntermediateFiles } from "../../shared/utils/cleanupIntermediateFiles";
 import { applyColumnMappingStep } from "../apply-column-mapping-step";
@@ -55,8 +56,17 @@ export const approveCellValuesFixesStep = createStep({
       templateColumns,
     } = inputData;
 
+    const log = getStepLogger(mastra, {
+      step: "approve-cell-values-fixes",
+      runId,
+    });
+
     if (!resumeData) {
       if (proposedFixes.length === 0) {
+        log.info("Cell fixes auto-approved, nothing to review", {
+          proposedCount: 0,
+        });
+
         await setState({
           ...state,
           runMetrics: {
@@ -73,6 +83,10 @@ export const approveCellValuesFixesStep = createStep({
         };
       }
 
+      log.info("Cell fixes suspended for review", {
+        proposedCount: proposedFixes.length,
+      });
+
       await setState(markSuspended(state));
 
       return suspend({ proposedFixes, autoFixed });
@@ -80,6 +94,8 @@ export const approveCellValuesFixesStep = createStep({
 
     const { action } = resumeData;
     const settled = settleHumanWait(state);
+
+    log.info("Cell fixes resumed", { action });
 
     if (action === "abort") {
       const metricsFileKey = await recordMetrics({
@@ -117,6 +133,10 @@ export const approveCellValuesFixesStep = createStep({
       });
 
       if (!revision.ok) {
+        log.warn("Cell fixes revision rejected", {
+          errorCount: revision.errors.length,
+        });
+
         const metricsFileKey = await recordMetrics({
           autoFixed,
           ...settled,
@@ -141,6 +161,10 @@ export const approveCellValuesFixesStep = createStep({
           }),
         );
       }
+
+      log.info("Cell fixes revision accepted", {
+        correctionCount: resumeData.correctedFixes.length,
+      });
 
       approvedFixes = revision.fixes;
     }

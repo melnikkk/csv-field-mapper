@@ -49,4 +49,28 @@ describe("generateTextWithRetry", () => {
     ).rejects.toThrow("down");
     expect(mockGenerateText).toHaveBeenCalledTimes(3);
   });
+
+  it("logs each retry and the final failure without the error message", async () => {
+    mockGenerateText.mockRejectedValue(new Error("secret prompt echo"));
+    const logger = {
+      debug: mock(),
+      info: mock(),
+      warn: mock(),
+      error: mock(),
+    };
+    await expect(
+      generateTextWithRetry(params, { maxRetries: 2, backoffMs: 0, logger }),
+    ).rejects.toThrow();
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenCalledWith("LLM call failed, retrying", {
+      attempt: 1,
+      maxRetries: 2,
+      errorName: "Error",
+    });
+    expect(logger.error).toHaveBeenCalledWith("LLM call failed after retries", {
+      attempts: 3,
+      errorName: "Error",
+    });
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain("secret");
+  });
 });

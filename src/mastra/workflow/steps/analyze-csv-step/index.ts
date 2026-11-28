@@ -4,6 +4,7 @@ import { z } from "zod";
 import { recordMetrics } from "../../../metrics/record";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { getInputStore } from "../../shared/storage";
+import { getStepLogger } from "../../shared/utils/getStepLogger";
 import {
   DUPLICATE_HEADERS_PREFIX,
   EMPTY_FILE,
@@ -29,8 +30,14 @@ export const analyzeCsvStep = createStep({
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, bail, mastra, runId }) => {
     const { fileKey, maxFileSize } = inputData;
+    const log = getStepLogger(mastra, { step: "analyze-csv", runId });
 
     const bailWithReason = async (reason: string) => {
+      log.warn("CSV analysis bailed", {
+        reasonCategory: reason.startsWith(DUPLICATE_HEADERS_PREFIX)
+          ? DUPLICATE_HEADERS_PREFIX.trim()
+          : reason,
+      });
       const metricsFileKey = await recordMetrics({
         ...state,
         mastra,
@@ -75,6 +82,11 @@ export const analyzeCsvStep = createStep({
         `${DUPLICATE_HEADERS_PREFIX}${duplicates.join(", ")}`,
       );
     }
+
+    log.info("CSV analyzed", {
+      columnCount: headerRow.length,
+      rowCount: dataRows.length,
+    });
 
     return {
       headerRow,

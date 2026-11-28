@@ -22,6 +22,7 @@ import {
   generateTextWithRetry,
   getErrorMessage,
 } from "../../shared/utils/generateTextWithRetry";
+import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 
 export const proposeColumnMappingStep = createStep({
@@ -36,7 +37,11 @@ export const proposeColumnMappingStep = createStep({
     mappingResults: mappingResultsSchema,
   }),
   stateSchema: workflowStateSchema,
-  execute: async ({ inputData, state, setState }) => {
+  execute: async ({ inputData, state, setState, mastra, runId }) => {
+    const log = getStepLogger(mastra, {
+      step: "propose-column-mapping",
+      runId,
+    });
     const { headerRow, templateColumns, aliasDictionary, sampleRows } =
       inputData;
 
@@ -65,6 +70,12 @@ export const proposeColumnMappingStep = createStep({
       unmappedTemplateColumnTitles.length === 0 ||
       unresolvedHeadersWithSamples.length === 0
     ) {
+      log.info("Column mapping resolved without LLM", {
+        aliasDictMapped: aliasDictMappedHeaders.size,
+        unmapped: unmappedTemplateColumnTitles.length,
+        llmCalled: false,
+      });
+
       await setState({
         ...state,
         runMetrics: {
@@ -90,20 +101,29 @@ export const proposeColumnMappingStep = createStep({
     let usage: { inputTokens?: number; outputTokens?: number } | undefined;
     let llmError: string | undefined;
     try {
-      const result = await generateTextWithRetry({
-        model: getModel(),
-        output: Output.object({ schema: llmMapSuggestionSchema }),
-        prompt: buildColumnMappingPrompt(
-          unresolvedHeadersWithSamples,
-          templateColumns,
-        ),
-      });
+      const result = await generateTextWithRetry(
+        {
+          model: getModel(),
+          output: Output.object({ schema: llmMapSuggestionSchema }),
+          prompt: buildColumnMappingPrompt(
+            unresolvedHeadersWithSamples,
+            templateColumns,
+          ),
+        },
+        { logger: log },
+      );
       suggestions = result.output;
       usage = result.usage;
     } catch (error) {
       llmError = getErrorMessage(error);
     }
     const durationMs = performance.now() - t0;
+
+    if (llmError !== undefined) {
+      log.error("Column mapping LLM call failed", {
+        unresolvedHeaderCount: unresolvedHeadersWithSamples.length,
+      });
+    }
 
     const claimedCsvHeaders = new Set(aliasDictMappedHeaders);
 
@@ -139,6 +159,17 @@ export const proposeColumnMappingStep = createStep({
         ? llmMappedEntries.reduce((sum, e) => sum + (e.confidence ?? 0), 0) /
           llmMappedCount
         : null;
+
+    log.info("Column mapping resolved with LLM", {
+      aliasDictMapped: aliasDictMappedHeaders.size,
+      llmCalled: true,
+      llmMapped: llmMappedCount,
+      unmapped: unmappedCount,
+      unmappedTemplateColumns: mappingResults
+        .filter((r) => r.csvHeader === undefined)
+        .map((r) => r.templateColumn.title),
+      llmFailed: llmError !== undefined,
+    });
 
     await setState({
       ...state,
