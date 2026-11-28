@@ -13,6 +13,7 @@ import {
   SAMPLE_ROW_COUNT,
 } from "./constants";
 import { findDuplicateHeaders } from "./utils";
+import { failedOutput } from "../../shared/utils/workflowOutputs";
 
 export const analyzeCsvStep = createStep({
   id: "analyze-csv",
@@ -30,12 +31,14 @@ export const analyzeCsvStep = createStep({
     const { fileKey, maxFileSize } = inputData;
 
     const bailWithReason = async (reason: string) => {
-      await recordMetrics({
+      const metricsFileKey = await recordMetrics({
         ...state,
         mastra,
         runId,
       });
-      return bail({ reason });
+      return bail(
+        failedOutput({ reason, metricsFileKey, stage: "analyze-csv" }),
+      );
     };
 
     const inputStore = getInputStore();

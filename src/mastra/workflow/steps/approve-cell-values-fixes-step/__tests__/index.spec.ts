@@ -125,7 +125,7 @@ describe("approveCellValuesFixesStep", () => {
   });
 
   describe("with resumeData", () => {
-    it("bails with undefined outputFileKey and reason on abort action", async () => {
+    it("bails with the aborted variant on abort action", async () => {
       const bail = mock(() => {});
 
       await runExecute({
@@ -152,8 +152,11 @@ describe("approveCellValuesFixesStep", () => {
       );
 
       expect(bail).toHaveBeenCalledWith({
-        outputFileKey: undefined,
-        reason: expect.any(String),
+        status: "aborted",
+        abortedAt: "cell-fixes",
+        reason: "User aborted cell value fixes",
+        metricsFileKey: "mock-metrics.json",
+        metricsFilePath: expect.stringMatching(/mock-metrics\.json$/),
       });
     });
 
@@ -326,7 +329,11 @@ describe("approveCellValuesFixesStep", () => {
 
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
       expect(bail).toHaveBeenCalledWith({
+        status: "failed",
+        failedAt: "approve-cell-values-fixes",
         reason: expect.stringContaining(text),
+        metricsFileKey: "mock-metrics.json",
+        metricsFilePath: expect.stringMatching(/mock-metrics\.json$/),
       });
     });
 
@@ -376,7 +383,11 @@ describe("approveCellValuesFixesStep", () => {
       });
 
       expect(bail).toHaveBeenCalledWith({
+        status: "failed",
+        failedAt: "approve-cell-values-fixes",
         reason: expect.stringContaining("Duplicate"),
+        metricsFileKey: "mock-metrics.json",
+        metricsFilePath: expect.stringMatching(/mock-metrics\.json$/),
       });
     });
   });

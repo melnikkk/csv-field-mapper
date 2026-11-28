@@ -6,6 +6,7 @@ import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { recordMetrics } from "../../../metrics/record";
 import { cleanupIntermediateFiles } from "../../shared/utils/cleanupIntermediateFiles";
 import { getOutputFilePath } from "../../shared/storage";
+import { completedOutputSchema } from "../../shared/schemas/workflowOutputSchema";
 
 export const generateMetricsReportStep = createStep({
   id: "generate-metrics-report-step",
@@ -16,15 +17,7 @@ export const generateMetricsReportStep = createStep({
     approvedMappings: mappingResultsSchema,
     intermediateFileKeys: z.array(z.string().optional()),
   }),
-  outputSchema: z.object({
-    outputFileKey: z.string(),
-    outputFilePath: z.string(),
-    metricsFileKey: z.string(),
-    metricsFilePath: z.string(),
-    autoFixed: cellValidationResultsSchema,
-    appliedFixes: cellValidationResultsSchema,
-    approvedMappings: mappingResultsSchema,
-  }),
+  outputSchema: completedOutputSchema,
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, mastra, runId }) => {
     const {
@@ -48,6 +41,7 @@ export const generateMetricsReportStep = createStep({
     );
 
     return {
+      status: "completed" as const,
       outputFileKey,
       outputFilePath: getOutputFilePath(outputFileKey),
       metricsFileKey,

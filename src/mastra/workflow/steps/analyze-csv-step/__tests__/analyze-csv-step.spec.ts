@@ -51,6 +51,14 @@ function runStep(fileKey: string, maxFileSize = Infinity): Promise<StepOutput> {
   } as any) as Promise<StepOutput>;
 }
 
+const failedPayload = (reason: string) => ({
+  status: "failed",
+  failedAt: "analyze-csv",
+  reason,
+  metricsFileKey: "mock-metrics.json",
+  metricsFilePath: expect.stringMatching(/mock-metrics\.json$/),
+});
+
 describe("analyzeCsvStep", () => {
   const originalInputDir = process.env.INPUT_DIR;
   let workDir: string;
@@ -148,7 +156,7 @@ describe("analyzeCsvStep", () => {
     it("bails with the encoding reason and records metrics", async () => {
       const result = await runStep("invalid-encoding.csv");
 
-      expect(result).toEqual({ reason: FILE_NOT_UTF8 });
+      expect(result).toEqual(failedPayload(FILE_NOT_UTF8));
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
       expect(mockRecordMetrics).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -163,7 +171,7 @@ describe("analyzeCsvStep", () => {
     it("bails with the empty-file reason and records metrics", async () => {
       const result = await runStep("empty.csv");
 
-      expect(result).toEqual({ reason: EMPTY_FILE });
+      expect(result).toEqual(failedPayload(EMPTY_FILE));
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
     });
   });
@@ -172,9 +180,9 @@ describe("analyzeCsvStep", () => {
     it("bails listing repeated headers (case-insensitive, trimmed) and records metrics", async () => {
       const result = await runStep("duplicate-headers.csv");
 
-      expect(result).toEqual({
-        reason: `${DUPLICATE_HEADERS_PREFIX}price, Name`,
-      });
+      expect(result).toEqual(
+        failedPayload(`${DUPLICATE_HEADERS_PREFIX}price, Name`),
+      );
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
     });
   });
@@ -183,38 +191,38 @@ describe("analyzeCsvStep", () => {
     it("bails on an absolute key and records metrics", async () => {
       const result = await runStep(join(workDir, "secret.csv"));
 
-      expect(result).toEqual({ reason: FILE_KEY_NOT_FOUND });
+      expect(result).toEqual(failedPayload(FILE_KEY_NOT_FOUND));
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
     });
 
     it("bails on ../ traversal out of INPUT_DIR", async () => {
       const result = await runStep("../secret.csv");
 
-      expect(result).toEqual({ reason: FILE_KEY_NOT_FOUND });
+      expect(result).toEqual(failedPayload(FILE_KEY_NOT_FOUND));
     });
 
     it("bails on a symlink inside INPUT_DIR that points outside", async () => {
       const result = await runStep("link.csv");
 
-      expect(result).toEqual({ reason: FILE_KEY_NOT_FOUND });
+      expect(result).toEqual(failedPayload(FILE_KEY_NOT_FOUND));
     });
 
     it("bails on a ../../etc/passwd style key", async () => {
       const result = await runStep("../../etc/passwd");
 
-      expect(result).toEqual({ reason: FILE_KEY_NOT_FOUND });
+      expect(result).toEqual(failedPayload(FILE_KEY_NOT_FOUND));
     });
 
     it("bails when the file does not exist", async () => {
       const result = await runStep("missing.csv");
 
-      expect(result).toEqual({ reason: FILE_KEY_NOT_FOUND });
+      expect(result).toEqual(failedPayload(FILE_KEY_NOT_FOUND));
     });
 
     it("bails when the key is a directory", async () => {
       const result = await runStep("templates");
 
-      expect(result).toEqual({ reason: FILE_KEY_NOT_FOUND });
+      expect(result).toEqual(failedPayload(FILE_KEY_NOT_FOUND));
     });
   });
 
@@ -222,7 +230,7 @@ describe("analyzeCsvStep", () => {
     it("bails with FILE_TOO_LARGE and records metrics when file exceeds maxFileSize", async () => {
       const result = await runStep("well-formed.csv", 50);
 
-      expect(result).toEqual({ reason: FILE_TOO_LARGE });
+      expect(result).toEqual(failedPayload(FILE_TOO_LARGE));
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
     });
 

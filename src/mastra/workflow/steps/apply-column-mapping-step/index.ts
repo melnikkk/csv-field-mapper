@@ -6,6 +6,7 @@ import { z } from "zod";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { recordMetrics } from "../../../metrics/record";
+import { failedOutput } from "../../shared/utils/workflowOutputs";
 
 export const applyColumnMappingStep = createStep({
   id: "apply-column-mapping-step",
@@ -29,15 +30,19 @@ export const applyColumnMappingStep = createStep({
       .map((mapping) => mapping.templateColumn.title);
 
     if (missingRequired.length > 0) {
-      await recordMetrics({
+      const metricsFileKey = await recordMetrics({
         ...state,
         mastra,
         runId,
       });
 
-      return bail({
-        reason: `Required columns not mapped: ${missingRequired.join(", ")}`,
-      });
+      return bail(
+        failedOutput({
+          reason: `Required columns not mapped: ${missingRequired.join(", ")}`,
+          metricsFileKey,
+          stage: "apply-column-mapping",
+        }),
+      );
     }
 
     const content = await getInputStore().get(fileKey);

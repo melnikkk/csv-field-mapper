@@ -133,7 +133,7 @@ describe("approveColumnMappingStep", () => {
   });
 
   describe("with resumeData", () => {
-    it("bails with undefined outputFilePath and reason on abort action", async () => {
+    it("bails with the aborted variant on abort action", async () => {
       const bail = mock(() => {});
 
       await runExecute({
@@ -157,8 +157,11 @@ describe("approveColumnMappingStep", () => {
       );
 
       expect(bail).toHaveBeenCalledWith({
-        outputFilePath: undefined,
-        reason: expect.any(String),
+        status: "aborted",
+        abortedAt: "column-mapping",
+        reason: "User aborted column mapping",
+        metricsFileKey: expect.any(String),
+        metricsFilePath: expect.any(String),
       });
     });
 
@@ -287,7 +290,11 @@ describe("approveColumnMappingStep", () => {
 
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
       expect(bail).toHaveBeenCalledWith({
+        status: "failed",
+        failedAt: "approve-column-mapping",
         reason: expect.stringContaining(text),
+        metricsFileKey: expect.any(String),
+        metricsFilePath: expect.any(String),
       });
     });
 

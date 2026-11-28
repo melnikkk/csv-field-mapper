@@ -85,7 +85,48 @@ flowchart TD
 
 Output files (intermediate and final CSVs, metrics JSON) are written to the output store, the directory given by `OUTPUT_DIR` (default `outputs/` under the project root; gitignored). Steps pass output-store keys (`mappedFileKey`, `validatedFileKey`, `outputFileKey`) rather than absolute paths.
 
-The workflow result contains `outputFileKey` and `outputFilePath` (the output-store key and its absolute path; both `undefined` when aborted), `metricsFileKey`, `metricsFilePath`, `autoFixed`, `appliedFixes`, `approvedMappings`, and `reason` (present only when the workflow bailed, e.g. user abort or missing required column).
+## Workflow output
+
+The workflow result is a discriminated union on `status` (`WorkflowOutput`, exported from `src/mastra/workflow/shared/schemas/workflowOutputSchema.ts`). The Mastra run status is `success` for all three variants; branch on `result.status` to tell them apart. A metrics file is written for every variant.
+
+`completed`: the final CSV was written.
+
+```json
+{
+  "status": "completed",
+  "outputFileKey": "csv-mapper-5b1f.csv",
+  "outputFilePath": "/abs/path/outputs/csv-mapper-5b1f.csv",
+  "metricsFileKey": "csv-mapper-metrics-8c2d.json",
+  "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json",
+  "autoFixed": [],
+  "appliedFixes": [],
+  "approvedMappings": []
+}
+```
+
+`aborted`: the user chose `abort` at a review step. `abortedAt` is `"column-mapping"` or `"cell-fixes"`.
+
+```json
+{
+  "status": "aborted",
+  "reason": "User aborted column mapping",
+  "abortedAt": "column-mapping",
+  "metricsFileKey": "csv-mapper-metrics-8c2d.json",
+  "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json"
+}
+```
+
+`failed`: a guard or validation stopped the run (missing or unreadable file, oversize, non-UTF-8, empty file, duplicate headers, invalid `revise` payload, required columns left unmapped). `failedAt` is the step: `"analyze-csv"`, `"approve-column-mapping"`, `"apply-column-mapping"` or `"approve-cell-values-fixes"`.
+
+```json
+{
+  "status": "failed",
+  "reason": "Required columns not mapped: SKU",
+  "failedAt": "apply-column-mapping",
+  "metricsFileKey": "csv-mapper-metrics-8c2d.json",
+  "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json"
+}
+```
 
 ## Suspend / resume payloads
 
@@ -163,7 +204,7 @@ await run.resume({
 
 `revise` on the mapping step takes `correctedMappings: Array<{ templateColumnTitle: string; csvHeader: string | null }>` (`null` leaves the column unmapped). Entries are applied over the proposal with confidence 1; unmentioned columns keep their proposed mapping.
 
-`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions abort the run with a `reason`.
+`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions end the run with a `failed` output carrying a `reason`.
 
 ## Template Schema
 
@@ -174,7 +215,7 @@ The workflow is driven by a `Template` object passed as workflow input:
   maxFileSize: number,           // bytes
   columns: Array<{
     title: string,
-    required: boolean,           // if true, workflow aborts when no CSV header maps to this column
+    required: boolean,           // if true, workflow fails when no CSV header maps to this column
     description?: string,
     validators?: ValidatorRule[],  // required, minLength, maxLength, regex, numeric, integer, date, boolean, enum, email, url
     fixerStrategy?: 'trim' | 'trimAndLower' | 'trimAndUpper' | 'normalizeWhitespace' | 'stripNonNumeric'
@@ -213,7 +254,7 @@ The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `ge
 
 ## Workflow Input
 
-`fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files make the workflow bail with a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
+`fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files end the workflow with a `failed` output and a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
 
 ## Tech Stack
 
