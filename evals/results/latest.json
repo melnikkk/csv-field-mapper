@@ -1,6 +1,6 @@
 {
-  "mode": "offline",
-  "timestamp": "2026-11-28T13:49:07.094Z",
+  "mode": "llm",
+  "timestamp": "2026-11-28T13:49:59.911Z",
   "samples": [
     {
       "name": "alias-hits",
@@ -31,14 +31,14 @@
       },
       "proposed": {
         "name": "Product",
-        "price": null
+        "price": "Cost"
       },
-      "correct": 1,
+      "correct": 2,
       "incorrect": 0,
-      "missed": 1,
+      "missed": 0,
       "spurious": 0,
       "precision": 1,
-      "recall": 0.5
+      "recall": 1
     },
     {
       "name": "exact-titles",
@@ -71,16 +71,16 @@
       },
       "proposed": {
         "name": "Full Name",
-        "email": null,
-        "phone": null,
+        "email": "Contact Email",
+        "phone": "Mobile",
         "company": null
       },
-      "correct": 1,
+      "correct": 3,
       "incorrect": 0,
-      "missed": 2,
+      "missed": 0,
       "spurious": 0,
       "precision": 1,
-      "recall": 0.3333333333333333
+      "recall": 1
     },
     {
       "name": "semantic-names",
@@ -91,24 +91,24 @@
         "quantity": "Qty on hand"
       },
       "proposed": {
-        "name": null,
-        "price": null,
-        "quantity": null
+        "name": "Item Description",
+        "price": "Unit Cost",
+        "quantity": "Qty on hand"
       },
-      "correct": 0,
+      "correct": 3,
       "incorrect": 0,
-      "missed": 3,
+      "missed": 0,
       "spurious": 0,
       "precision": 1,
-      "recall": 0
+      "recall": 1
     }
   ],
   "overall": {
-    "correct": 8,
+    "correct": 14,
     "incorrect": 0,
-    "missed": 6,
+    "missed": 0,
     "spurious": 0,
     "precision": 1,
-    "recall": 0.5714285714285714
+    "recall": 1
   }
 }
