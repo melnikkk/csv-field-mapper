@@ -1,0 +1,17 @@
+{
+  "name": "exact-titles",
+  "description": "CSV headers equal the template titles, in a different order and casing.",
+  "headerRow": ["Price", "NAME", "sku"],
+  "sampleRows": [
+    ["9.99", "Widget", "WGT-001"],
+    ["19.50", "Gadget", "GDG-002"]
+  ],
+  "template": {
+    "columns": [
+      { "title": "name", "required": true },
+      { "title": "price", "required": true },
+      { "title": "sku", "required": true }
+    ]
+  },
+  "expected": { "name": "NAME", "price": "Price", "sku": "sku" }
+}

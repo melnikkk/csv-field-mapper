@@ -1,0 +1,114 @@
+{
+  "mode": "offline",
+  "timestamp": "2026-11-28T13:49:07.094Z",
+  "samples": [
+    {
+      "name": "alias-hits",
+      "description": "Every header is covered by the alias dictionary.",
+      "expected": {
+        "First Name": "fname",
+        "Last Name": "surname",
+        "Email": "e-mail"
+      },
+      "proposed": {
+        "First Name": "fname",
+        "Last Name": "surname",
+        "Email": "e-mail"
+      },
+      "correct": 3,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
+      "name": "distractor-columns",
+      "description": "One alias hit, one semantic match, and unrelated columns that must stay unmapped.",
+      "expected": {
+        "name": "Product",
+        "price": "Cost"
+      },
+      "proposed": {
+        "name": "Product",
+        "price": null
+      },
+      "correct": 1,
+      "incorrect": 0,
+      "missed": 1,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 0.5
+    },
+    {
+      "name": "exact-titles",
+      "description": "CSV headers equal the template titles, in a different order and casing.",
+      "expected": {
+        "name": "NAME",
+        "price": "Price",
+        "sku": "sku"
+      },
+      "proposed": {
+        "name": "NAME",
+        "price": "Price",
+        "sku": "sku"
+      },
+      "correct": 3,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
+      "name": "missing-optional",
+      "description": "An optional template column has no counterpart in the CSV and must stay unmapped.",
+      "expected": {
+        "name": "Full Name",
+        "email": "Contact Email",
+        "phone": "Mobile",
+        "company": null
+      },
+      "proposed": {
+        "name": "Full Name",
+        "email": null,
+        "phone": null,
+        "company": null
+      },
+      "correct": 1,
+      "incorrect": 0,
+      "missed": 2,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 0.3333333333333333
+    },
+    {
+      "name": "semantic-names",
+      "description": "Headers have no alias entry; only semantic understanding resolves them.",
+      "expected": {
+        "name": "Item Description",
+        "price": "Unit Cost",
+        "quantity": "Qty on hand"
+      },
+      "proposed": {
+        "name": null,
+        "price": null,
+        "quantity": null
+      },
+      "correct": 0,
+      "incorrect": 0,
+      "missed": 3,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 0
+    }
+  ],
+  "overall": {
+    "correct": 8,
+    "incorrect": 0,
+    "missed": 6,
+    "spurious": 0,
+    "precision": 1,
+    "recall": 0.5714285714285714
+  }
+}
