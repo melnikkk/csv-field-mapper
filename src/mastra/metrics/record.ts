@@ -5,7 +5,7 @@ import type { CellValidationResults } from "../workflow/shared/schemas/validatio
 import type { RunMetricsAccumulator } from "./schemas";
 import { runMetricsSchema, type RunMetrics } from "./schemas";
 import { writeMetricsReport } from "./report";
-import { mappingAccuracyScorer } from "./scorers/mappingAccuracy";
+import { mappingCoverageScorer } from "./scorers/mappingCoverage";
 import { efficiencyScorer } from "./scorers/efficiency";
 import { hitlBurdenScorer } from "./scorers/hitlBurden";
 import { getOutputsDirPath } from "../workflow/shared/utils/getOutputsDirPath";
@@ -120,7 +120,7 @@ export async function recordMetrics(
   );
 
   const [accuracyResult, efficiencyResult, hitlResult] = await Promise.all([
-    mappingAccuracyScorer.run({ output: runMetrics, runId }),
+    mappingCoverageScorer.run({ output: runMetrics, runId }),
     efficiencyScorer.run({ output: runMetrics, runId }),
     hitlBurdenScorer.run({ output: runMetrics, runId }),
   ]);
@@ -140,10 +140,10 @@ export async function recordMetrics(
       await Promise.all([
         scoresStore.saveScore({
           ...basePayload,
-          scorerId: mappingAccuracyScorer.id,
+          scorerId: mappingCoverageScorer.id,
           scorer: {
-            id: mappingAccuracyScorer.id,
-            name: mappingAccuracyScorer.name,
+            id: mappingCoverageScorer.id,
+            name: mappingCoverageScorer.name,
           },
           score: accuracyResult.score ?? 0,
         }),

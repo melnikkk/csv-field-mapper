@@ -2,7 +2,7 @@ import { Mastra } from "@mastra/core";
 import { LibSQLStore } from "@mastra/libsql";
 import { DuckDBStore } from "@mastra/duckdb";
 import { csvFieldMapperWorkflow } from "./workflow";
-import { mappingAccuracyScorer } from "./metrics/scorers/mappingAccuracy";
+import { mappingCoverageScorer } from "./metrics/scorers/mappingCoverage";
 import { efficiencyScorer } from "./metrics/scorers/efficiency";
 import { hitlBurdenScorer } from "./metrics/scorers/hitlBurden";
 
@@ -19,7 +19,7 @@ export const mastra = new Mastra({
   workflows: { csvFieldMapperWorkflow },
   storage,
   scorers: {
-    mappingAccuracy: mappingAccuracyScorer,
+    mappingCoverage: mappingCoverageScorer,
     efficiency: efficiencyScorer,
     hitlBurden: hitlBurdenScorer,
   },

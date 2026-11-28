@@ -49,8 +49,8 @@ const baseMetrics: RunMetrics = {
 
 describe("computeScores", () => {
   it("scores perfect mapping (all columns mapped with high confidence) as ~1", () => {
-    const { mappingAccuracy } = computeScores(baseMetrics);
-    expect(mappingAccuracy).toBeCloseTo(1.0, 1);
+    const { mappingCoverage } = computeScores(baseMetrics);
+    expect(mappingCoverage).toBeCloseTo(1.0, 1);
   });
 
   it("scores partial mapping proportionally", () => {
@@ -67,8 +67,8 @@ describe("computeScores", () => {
         },
       },
     };
-    const { mappingAccuracy } = computeScores(metrics);
-    expect(mappingAccuracy).toBeCloseTo(0.5, 2);
+    const { mappingCoverage } = computeScores(metrics);
+    expect(mappingCoverage).toBeCloseTo(0.5, 2);
   });
 
   it("scores zero total tokens as efficiency 1", () => {
