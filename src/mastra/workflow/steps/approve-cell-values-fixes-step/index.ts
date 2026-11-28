@@ -3,7 +3,7 @@ import { z } from "zod";
 import { cellValidationResultsSchema } from "../../shared/schemas/validationSchema";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 import { resumeApproveCellValuesFixesStepSchema } from "./schema";
-import { runMetricsAccumulatorSchema } from "../../../metrics/schemas";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { recordMetrics } from "../../../metrics/record";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import { reviseFixes } from "./reviseFixes";
@@ -18,9 +18,6 @@ export const approveCellValuesFixesStep = createStep({
     approvedMappings: mappingResultsSchema,
     templateColumns: templateColumnsSchema,
     validatedFilePath: z.string(),
-    startedAt: z.string(),
-    totalTemplateColumns: z.number(),
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
   outputSchema: z.object({
     approvedFixes: cellValidationResultsSchema,
@@ -29,8 +26,8 @@ export const approveCellValuesFixesStep = createStep({
     validatedFilePath: z.string(),
     outputFilePath: z.string().optional(),
     reason: z.string().optional(),
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
+  stateSchema: workflowStateSchema,
   suspendSchema: z.object({
     proposedFixes: cellValidationResultsSchema,
     autoFixed: cellValidationResultsSchema,
@@ -38,6 +35,8 @@ export const approveCellValuesFixesStep = createStep({
   resumeSchema: resumeApproveCellValuesFixesStepSchema,
   execute: async ({
     inputData,
+    state,
+    setState,
     suspend,
     resumeData,
     bail,
@@ -51,21 +50,23 @@ export const approveCellValuesFixesStep = createStep({
       autoFixed,
       approvedMappings,
       templateColumns,
-      startedAt,
-      totalTemplateColumns,
     } = inputData;
 
     if (!resumeData) {
       if (proposedFixes.length === 0) {
+        await setState({
+          ...state,
+          runMetrics: {
+            ...state.runMetrics,
+            approveCellFixesHitl: { suspended: false },
+          },
+        });
+
         return {
           approvedFixes: [],
           autoFixed,
           approvedMappings,
           validatedFilePath,
-          _runMetrics: {
-            ...inputData._runMetrics,
-            approveCellFixesHitl: { suspended: false },
-          },
         };
       }
 
@@ -78,10 +79,9 @@ export const approveCellValuesFixesStep = createStep({
       await recordMetrics({
         outputFilePath: validatedFilePath,
         autoFixed,
-        startedAt,
-        totalTemplateColumns,
-        _runMetrics: {
-          ...inputData._runMetrics,
+        ...state,
+        runMetrics: {
+          ...state.runMetrics,
           approveCellFixesHitl: { suspended: true },
         },
         mastra,
@@ -112,10 +112,9 @@ export const approveCellValuesFixesStep = createStep({
         await recordMetrics({
           outputFilePath: validatedFilePath,
           autoFixed,
-          startedAt,
-          totalTemplateColumns,
-          _runMetrics: {
-            ...inputData._runMetrics,
+          ...state,
+          runMetrics: {
+            ...state.runMetrics,
             approveCellFixesHitl: { suspended: true },
           },
           mastra,
@@ -135,15 +134,14 @@ export const approveCellValuesFixesStep = createStep({
       approvedFixes = revision.fixes;
     }
 
-    return {
-      approvedFixes,
-      autoFixed,
-      approvedMappings,
-      validatedFilePath,
-      _runMetrics: {
-        ...inputData._runMetrics,
+    await setState({
+      ...state,
+      runMetrics: {
+        ...state.runMetrics,
         approveCellFixesHitl: { suspended: true },
       },
-    };
+    });
+
+    return { approvedFixes, autoFixed, approvedMappings, validatedFilePath };
   },
 });

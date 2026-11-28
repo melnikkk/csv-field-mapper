@@ -6,6 +6,7 @@ import { randomUUID } from "crypto";
 import Papa from "papaparse";
 import { validateCellValuesStep } from "../";
 import { CellValueValidationStatus } from "../constants";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 type StepOutput = {
   validatedFilePath: string;
@@ -49,8 +50,12 @@ function runStep(inputData: {
   mappedFilePath: string;
   templateColumns: Array<Record<string, unknown>>;
 }): Promise<StepOutput> {
+  const harness = createStateHarness();
+
   return validateCellValuesStep.execute({
     inputData,
+    state: harness.state,
+    setState: harness.setState,
     bail: (reason: unknown) => reason,
   } as any) as Promise<StepOutput>;
 }
@@ -311,6 +316,46 @@ describe("validateCellValuesStep", () => {
 
     it("collects all failed rules without short-circuiting", () => {
       expect(result.needsReview[0].failedRules).toHaveLength(2);
+    });
+  });
+
+  describe("workflow state", () => {
+    it("merges cell validation counts into runMetrics without dropping other state", async () => {
+      const inputPath = await createInputFile([["Code"], ["abc"], ["ABC"]]);
+      const harness = createStateHarness({
+        startedAt: "2026-01-01T00:00:00.000Z",
+        totalTemplateColumns: 4,
+        runMetrics: {
+          approveMappingHitl: { suspended: true, revisionCount: 1 },
+        },
+      });
+
+      const output = (await validateCellValuesStep.execute({
+        inputData: {
+          mappedFilePath: inputPath,
+          templateColumns: [
+            {
+              title: "Code",
+              required: true,
+              validators: [{ type: "regex", pattern: "^[A-Z]+$" }],
+            },
+          ],
+        },
+        state: harness.state,
+        setState: harness.setState,
+      } as any)) as StepOutput;
+
+      expect(harness.state).toEqual({
+        startedAt: "2026-01-01T00:00:00.000Z",
+        totalTemplateColumns: 4,
+        runMetrics: {
+          approveMappingHitl: { suspended: true, revisionCount: 1 },
+          cellValidationCounts: { autoFixedCount: 0, needsReviewCount: 1 },
+        },
+      });
+
+      await rm(inputPath, { force: true });
+      await rm(output.validatedFilePath, { force: true });
     });
   });
 

@@ -6,7 +6,7 @@ import { getOutputsDirPath } from "../../shared/utils/getOutputsDirPath";
 import Papa from "papaparse";
 import { z } from "zod";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
-import { runMetricsAccumulatorSchema } from "../../../metrics/schemas";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { recordMetrics } from "../../../metrics/record";
 
 export const applyColumnMappingStep = createStep({
@@ -14,18 +14,14 @@ export const applyColumnMappingStep = createStep({
   inputSchema: z.object({
     filePath: z.string(),
     approvedMappings: mappingResultsSchema,
-    startedAt: z.string(),
-    totalTemplateColumns: z.number(),
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
   outputSchema: z.object({
     mappedFilePath: z.string(),
     approvedMappings: mappingResultsSchema,
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
-  execute: async ({ inputData, bail, mastra, runId }) => {
-    const { filePath, approvedMappings, startedAt, totalTemplateColumns } =
-      inputData;
+  stateSchema: workflowStateSchema,
+  execute: async ({ inputData, state, bail, mastra, runId }) => {
+    const { filePath, approvedMappings } = inputData;
 
     const missingRequired = approvedMappings
       .filter(
@@ -36,9 +32,7 @@ export const applyColumnMappingStep = createStep({
 
     if (missingRequired.length > 0) {
       await recordMetrics({
-        startedAt,
-        totalTemplateColumns,
-        _runMetrics: inputData._runMetrics,
+        ...state,
         mastra,
         workflowRunId: runId,
       });
@@ -78,10 +72,6 @@ export const applyColumnMappingStep = createStep({
 
     await writeFile(mappedFilePath, Papa.unparse([headers, ...rows]), "utf-8");
 
-    return {
-      mappedFilePath,
-      approvedMappings,
-      _runMetrics: inputData._runMetrics,
-    };
+    return { mappedFilePath, approvedMappings };
   },
 });

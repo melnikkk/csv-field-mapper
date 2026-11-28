@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, mock, it } from "bun:test";
 import { proposeColumnMappingStep } from "../index";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 type LlmMapping = {
   csvHeader: string;
@@ -37,8 +38,16 @@ type ExecuteInput = {
   aliasDictionary?: Record<string, Array<string>>;
 };
 
-const execute = (inputData: ExecuteInput) =>
-  (proposeColumnMappingStep as any).execute({ inputData });
+const execute = async (inputData: ExecuteInput) => {
+  const harness = createStateHarness();
+  const result = await (proposeColumnMappingStep as any).execute({
+    inputData,
+    state: harness.state,
+    setState: harness.setState,
+  });
+
+  return { ...result, runMetrics: harness.state.runMetrics };
+};
 
 describe("proposeColumnMappingStep", () => {
   beforeEach(() => mockGenerateText.mockClear());
@@ -60,7 +69,7 @@ describe("proposeColumnMappingStep", () => {
       result.mappingResults.forEach((r: { confidence: number }) =>
         expect(r.confidence).toBe(1),
       );
-      expect(result._runMetrics.columnMappingLlm).toMatchObject({
+      expect(result.runMetrics.columnMappingLlm).toMatchObject({
         llmCalled: false,
         aliasDictMapped: 2,
         llmMapped: 0,
@@ -68,7 +77,7 @@ describe("proposeColumnMappingStep", () => {
         inputTokens: 0,
         outputTokens: 0,
       });
-      expect(result._runMetrics.columnMappingLlm?.avgLlmConfidence).toBeNull();
+      expect(result.runMetrics.columnMappingLlm?.avgLlmConfidence).toBeNull();
     });
   });
 
@@ -84,7 +93,7 @@ describe("proposeColumnMappingStep", () => {
       });
 
       expect(mockGenerateText).not.toHaveBeenCalled();
-      expect(result._runMetrics.columnMappingLlm).toMatchObject({
+      expect(result.runMetrics.columnMappingLlm).toMatchObject({
         llmCalled: false,
         llmMapped: 0,
         unmapped: headerRow.length === 0 ? 2 : 1,
@@ -120,7 +129,7 @@ describe("proposeColumnMappingStep", () => {
         "sku",
         "quantity",
       ]);
-      expect(result._runMetrics.columnMappingLlm.unmapped).toBe(0);
+      expect(result.runMetrics.columnMappingLlm.unmapped).toBe(0);
     });
   });
 
@@ -165,7 +174,7 @@ describe("proposeColumnMappingStep", () => {
       );
       expect(firstNameEntry?.csvHeader).toBe("fname");
       expect(firstNameEntry?.confidence).toBe(0.9);
-      expect(result._runMetrics.columnMappingLlm).toMatchObject({
+      expect(result.runMetrics.columnMappingLlm).toMatchObject({
         llmCalled: true,
         aliasDictMapped: 1,
         llmMapped: 1,
@@ -173,7 +182,7 @@ describe("proposeColumnMappingStep", () => {
         inputTokens: 100,
         outputTokens: 50,
       });
-      expect(result._runMetrics.columnMappingLlm?.avgLlmConfidence).toBeCloseTo(
+      expect(result.runMetrics.columnMappingLlm?.avgLlmConfidence).toBeCloseTo(
         0.9,
         5,
       );

@@ -3,6 +3,7 @@ import { readFile, stat } from "fs/promises";
 import Papa from "papaparse";
 import { z } from "zod";
 import { recordMetrics } from "../../../metrics/record";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { resolveInputFilePath } from "../../shared/utils/resolveInputFilePath";
 import {
   DUPLICATE_HEADERS_PREFIX,
@@ -19,22 +20,19 @@ export const analyzeCsvStep = createStep({
   inputSchema: z.object({
     filePath: z.string().nonempty(),
     maxFileSize: z.number().positive(),
-    startedAt: z.string(),
-    totalTemplateColumns: z.number(),
   }),
   outputSchema: z.object({
     headerRow: z.array(z.string()),
     sampleRows: z.array(z.array(z.string())),
     totalRows: z.number(),
   }),
-  execute: async ({ inputData, bail, mastra, runId }) => {
-    const { filePath, maxFileSize, startedAt, totalTemplateColumns } =
-      inputData;
+  stateSchema: workflowStateSchema,
+  execute: async ({ inputData, state, bail, mastra, runId }) => {
+    const { filePath, maxFileSize } = inputData;
 
     const bailWithReason = async (reason: string) => {
       await recordMetrics({
-        startedAt,
-        totalTemplateColumns,
+        ...state,
         mastra,
         workflowRunId: runId,
       });

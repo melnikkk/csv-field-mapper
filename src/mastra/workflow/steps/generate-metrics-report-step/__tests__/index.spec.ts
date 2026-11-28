@@ -46,10 +46,13 @@ const baseInput = {
       confidence: 1,
     },
   ],
+  intermediateFilePaths: [] as Array<string | undefined>,
+};
+
+const state = {
   startedAt: new Date(Date.now() - 3000).toISOString(),
   totalTemplateColumns: 2,
-  intermediateFilePaths: [] as Array<string | undefined>,
-  _runMetrics: {
+  runMetrics: {
     columnMappingLlm: {
       aliasDictMapped: 2,
       llmMapped: 0,
@@ -73,7 +76,7 @@ const baseInput = {
 };
 
 const execute = (inputData: typeof baseInput) =>
-  (generateMetricsReportStep as any).execute({ inputData });
+  (generateMetricsReportStep as any).execute({ inputData, state });
 
 describe("generateMetricsReportStep", () => {
   beforeEach(() => {
