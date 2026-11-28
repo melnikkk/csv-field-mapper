@@ -301,7 +301,7 @@ bun run eval            # LLM mode: needs GOOGLE_GENERATIVE_AI_API_KEY, calls Ge
 bun run eval --offline  # no network: alias dictionary and title matching only
 ```
 
-Offline mode stubs the LLM call, so semantic samples score 0% recall; it is a floor for the deterministic part of the pipeline. Each run overwrites `evals/results/latest.json` and [`evals/results/latest.md`](evals/results/latest.md), both tagged with `mode: "offline" | "llm"`.
+Offline mode stubs the LLM call, so semantic samples score 0% recall; it is a floor for the deterministic part of the pipeline. LLM runs overwrite the committed `evals/results/latest.json` and [`evals/results/latest.md`](evals/results/latest.md). Offline runs write `evals/results/latest-offline.{json,md}` instead, which is gitignored, so CI and local offline runs never overwrite the committed LLM results.
 
 ## Project Structure
 
