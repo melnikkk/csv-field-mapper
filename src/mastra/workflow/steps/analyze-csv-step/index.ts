@@ -34,7 +34,7 @@ export const analyzeCsvStep = createStep({
       await recordMetrics({
         ...state,
         mastra,
-        workflowRunId: runId,
+        runId,
       });
       return bail({ reason });
     };

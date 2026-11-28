@@ -65,6 +65,8 @@ export const runMetricsSchema = z.object({
   }),
   efficiency: z.object({
     totalDurationMs: z.number(),
+    humanWaitMs: z.number(),
+    processingMs: z.number(),
     llmCalls: z.object({
       columnMapping: z
         .object({

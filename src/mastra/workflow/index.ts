@@ -13,10 +13,11 @@ import {
   workflowInputDataSchema,
 } from "./shared/schemas/workflowInputSchema";
 import { workflowOutputSchema } from "./shared/schemas/workflowOutputSchema";
+import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "./shared/constants";
 import { workflowStateSchema } from "./shared/schemas/workflowStateSchema";
 
 export const csvFieldMapperWorkflow = createWorkflow({
-  id: "csv-field-mapper-workflow",
+  id: CSV_FIELD_MAPPER_WORKFLOW_ID,
   inputSchema: workflowInputDataSchema,
   outputSchema: workflowOutputSchema,
   stateSchema: workflowStateSchema.partial(),
@@ -27,6 +28,7 @@ csvFieldMapperWorkflow
     await setState({
       ...state,
       runMetrics: {},
+      humanWaitMs: 0,
       startedAt: getInitData<WorkflowInputData>().startedAt,
       totalTemplateColumns: inputData.template.columns.length,
     });
