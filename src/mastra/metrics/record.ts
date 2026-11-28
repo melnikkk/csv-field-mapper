@@ -7,6 +7,8 @@ import { mappingCoverageScorer } from "./scorers/mappingCoverage";
 import { efficiencyScorer } from "./scorers/efficiency";
 import { hitlBurdenScorer } from "./scorers/hitlBurden";
 import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../workflow/shared/constants";
+import { getStepLogger } from "../workflow/shared/utils/getStepLogger";
+import { getErrorMessage } from "../workflow/shared/utils/generateTextWithRetry";
 
 interface RecordMetricsInput {
   autoFixed?: CellValidationResults;
@@ -114,15 +116,28 @@ export async function recordMetrics(
   const metricsFileKey = await writeMetricsReport(runMetrics);
 
   if (mastra) {
+    await saveScores(mastra, runMetrics, runId);
+  }
+
+  return metricsFileKey;
+}
+
+const SCORERS = [mappingCoverageScorer, efficiencyScorer, hitlBurdenScorer];
+
+async function saveScores(
+  mastra: Mastra,
+  runMetrics: RunMetrics,
+  runId: string,
+): Promise<void> {
+  const log = getStepLogger(mastra, { step: "record-metrics", runId });
+
+  try {
     const scoresStore = await mastra.getStorage()?.getStore("scores");
-    if (scoresStore) {
-      const scorers = [
-        mappingCoverageScorer,
-        efficiencyScorer,
-        hitlBurdenScorer,
-      ];
-      await Promise.all(
-        scorers.map(async (scorer) => {
+    if (!scoresStore) return;
+
+    await Promise.all(
+      SCORERS.map(async (scorer) => {
+        try {
           const { score } = await scorer.run({ output: runMetrics, runId });
           await scoresStore.saveScore({
             runId,
@@ -135,10 +150,17 @@ export async function recordMetrics(
             scorer: { id: scorer.id, name: scorer.name },
             score: score ?? 0,
           });
-        }),
-      );
-    }
+        } catch (error) {
+          log.warn("Failed to save score", {
+            scorerId: scorer.id,
+            error: getErrorMessage(error),
+          });
+        }
+      }),
+    );
+  } catch (error) {
+    log.warn("Failed to access scores store", {
+      error: getErrorMessage(error),
+    });
   }
-
-  return metricsFileKey;
 }
