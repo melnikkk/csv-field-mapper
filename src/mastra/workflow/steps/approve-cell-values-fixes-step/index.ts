@@ -4,6 +4,7 @@ import { cellValidationResultsSchema } from "../../shared/schemas/validationSche
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 import { resumeApproveCellValuesFixesStepSchema } from "./schema";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
+import { markSuspended, settleHumanWait } from "../../shared/utils/humanWait";
 import { recordMetrics } from "../../../metrics/record";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import { reviseFixes } from "./reviseFixes";
@@ -70,22 +71,25 @@ export const approveCellValuesFixesStep = createStep({
         };
       }
 
+      await setState(markSuspended(state));
+
       return suspend({ proposedFixes, autoFixed });
     }
 
     const { action } = resumeData;
+    const settled = settleHumanWait(state);
 
     if (action === "abort") {
       await recordMetrics({
         outputFilePath: validatedFilePath,
         autoFixed,
-        ...state,
+        ...settled,
         runMetrics: {
           ...state.runMetrics,
           approveCellFixesHitl: { suspended: true },
         },
         mastra,
-        workflowRunId: runId,
+        runId,
       });
 
       await cleanupIntermediateFiles([
@@ -112,13 +116,13 @@ export const approveCellValuesFixesStep = createStep({
         await recordMetrics({
           outputFilePath: validatedFilePath,
           autoFixed,
-          ...state,
+          ...settled,
           runMetrics: {
             ...state.runMetrics,
             approveCellFixesHitl: { suspended: true },
           },
           mastra,
-          workflowRunId: runId,
+          runId,
         });
 
         await cleanupIntermediateFiles([
@@ -135,7 +139,7 @@ export const approveCellValuesFixesStep = createStep({
     }
 
     await setState({
-      ...state,
+      ...settled,
       runMetrics: {
         ...state.runMetrics,
         approveCellFixesHitl: { suspended: true },

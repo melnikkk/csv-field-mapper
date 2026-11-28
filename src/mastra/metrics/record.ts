@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { join } from "path";
 import type { Mastra } from "@mastra/core";
 import type { CellValidationResults } from "../workflow/shared/schemas/validationSchema";
@@ -8,9 +7,8 @@ import { writeMetricsReport } from "./report";
 import { mappingCoverageScorer } from "./scorers/mappingCoverage";
 import { efficiencyScorer } from "./scorers/efficiency";
 import { hitlBurdenScorer } from "./scorers/hitlBurden";
+import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../workflow/shared/constants";
 import { getOutputsDirPath } from "../workflow/shared/utils/getOutputsDirPath";
-
-const WORKFLOW_ID = "csvFieldMapperWorkflow";
 
 interface RecordMetricsInput {
   outputFilePath?: string;
@@ -18,9 +16,10 @@ interface RecordMetricsInput {
   appliedFixes?: CellValidationResults;
   startedAt: string;
   totalTemplateColumns: number;
+  humanWaitMs?: number;
   runMetrics?: RunMetricsAccumulator;
   mastra?: Mastra;
-  workflowRunId?: string;
+  runId: string;
 }
 
 export async function recordMetrics(
@@ -32,13 +31,15 @@ export async function recordMetrics(
     appliedFixes = [],
     startedAt,
     totalTemplateColumns,
+    humanWaitMs: rawHumanWaitMs = 0,
     runMetrics: accumulator,
     mastra,
-    workflowRunId,
+    runId,
   } = input;
 
-  const runId = randomUUID();
   const totalDurationMs = Date.now() - new Date(startedAt).getTime();
+  const humanWaitMs = Math.min(rawHumanWaitMs, totalDurationMs);
+  const processingMs = totalDurationMs - humanWaitMs;
 
   const col = accumulator?.columnMappingLlm;
   const cellCounts = accumulator?.cellValidationCounts;
@@ -78,6 +79,8 @@ export async function recordMetrics(
     },
     efficiency: {
       totalDurationMs,
+      humanWaitMs,
+      processingMs,
       llmCalls: {
         columnMapping:
           col != null
@@ -119,47 +122,30 @@ export async function recordMetrics(
     resolvedOutputFilePath,
   );
 
-  const [accuracyResult, efficiencyResult, hitlResult] = await Promise.all([
-    mappingCoverageScorer.run({ output: runMetrics, runId }),
-    efficiencyScorer.run({ output: runMetrics, runId }),
-    hitlBurdenScorer.run({ output: runMetrics, runId }),
-  ]);
-
   if (mastra) {
     const scoresStore = await mastra.getStorage()?.getStore("scores");
-    if (scoresStore?.saveScore) {
-      const basePayload = {
-        runId: workflowRunId ?? runId,
-        entityId: WORKFLOW_ID,
-        entityType: "WORKFLOW" as const,
-        output: runMetrics,
-        source: "LIVE" as const,
-        entity: { id: WORKFLOW_ID },
-        scorer: { id: "", name: "" },
-      };
-      await Promise.all([
-        scoresStore.saveScore({
-          ...basePayload,
-          scorerId: mappingCoverageScorer.id,
-          scorer: {
-            id: mappingCoverageScorer.id,
-            name: mappingCoverageScorer.name,
-          },
-          score: accuracyResult.score ?? 0,
+    if (scoresStore) {
+      const scorers = [
+        mappingCoverageScorer,
+        efficiencyScorer,
+        hitlBurdenScorer,
+      ];
+      await Promise.all(
+        scorers.map(async (scorer) => {
+          const { score } = await scorer.run({ output: runMetrics, runId });
+          await scoresStore.saveScore({
+            runId,
+            entityId: CSV_FIELD_MAPPER_WORKFLOW_ID,
+            entityType: "WORKFLOW",
+            entity: { id: CSV_FIELD_MAPPER_WORKFLOW_ID },
+            output: runMetrics,
+            source: "LIVE",
+            scorerId: scorer.id,
+            scorer: { id: scorer.id, name: scorer.name },
+            score: score ?? 0,
+          });
         }),
-        scoresStore.saveScore({
-          ...basePayload,
-          scorerId: efficiencyScorer.id,
-          scorer: { id: efficiencyScorer.id, name: efficiencyScorer.name },
-          score: efficiencyResult.score ?? 0,
-        }),
-        scoresStore.saveScore({
-          ...basePayload,
-          scorerId: hitlBurdenScorer.id,
-          scorer: { id: hitlBurdenScorer.id, name: hitlBurdenScorer.name },
-          score: hitlResult.score ?? 0,
-        }),
-      ]);
+      );
     }
   }
 
