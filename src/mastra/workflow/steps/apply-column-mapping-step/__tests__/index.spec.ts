@@ -7,17 +7,22 @@ import {
   it,
   mock,
 } from "bun:test";
-import { readFile, rm, writeFile } from "fs/promises";
+import { readFile, writeFile } from "fs/promises";
 import { join } from "path";
 import Papa from "papaparse";
 
-const mockRecordMetrics = mock(() => Promise.resolve("/mock/metrics.json"));
+const mockRecordMetrics = mock(() => Promise.resolve("mock-metrics.json"));
 
 mock.module("../../../../metrics/record", () => ({
   recordMetrics: mockRecordMetrics,
 }));
 
+import { createTempStores } from "../../../shared/testUtils/tempStores";
 import { applyColumnMappingStep } from "../";
+
+const stores = createTempStores();
+
+afterAll(stores.cleanup);
 
 type Mapping = {
   templateColumn: { title: string; required: boolean };
@@ -26,7 +31,7 @@ type Mapping = {
 };
 
 function runStepRaw(inputData: {
-  filePath: string;
+  fileKey: string;
   approvedMappings: Array<Mapping>;
 }): Promise<unknown> {
   let bailArg: unknown;
@@ -46,12 +51,10 @@ function runStepRaw(inputData: {
     .then((result) => bailArg ?? result);
 }
 
-type StepOutput = { mappedFilePath: string };
-
-const SAMPLES_DIR = join(import.meta.dir, "../../../../../../samples");
+type StepOutput = { mappedFileKey: string };
 
 function runStep(inputData: {
-  filePath: string;
+  fileKey: string;
   approvedMappings: Array<{
     templateColumn: { title: string; required: boolean };
     csvHeader?: string;
@@ -70,7 +73,10 @@ function runStep(inputData: {
 }
 
 async function parseOutput(result: StepOutput) {
-  const content = await readFile(result.mappedFilePath, "utf-8");
+  const content = await readFile(
+    join(stores.outputDir, result.mappedFileKey),
+    "utf-8",
+  );
   const { data } = Papa.parse<string[]>(content, {
     header: false,
     skipEmptyLines: true,
@@ -81,18 +87,18 @@ async function parseOutput(result: StepOutput) {
 
 describe("applyColumnMappingStep", () => {
   describe("mapped rows in file", () => {
-    const tmpInput = join(SAMPLES_DIR, "tmp-map-basic.csv");
+    const tmpInput = "tmp-map-basic.csv";
     let result: StepOutput;
 
     beforeAll(async () => {
       await writeFile(
-        tmpInput,
+        join(stores.inputDir, tmpInput),
         "sku,name,price\nWGT-001,Widget A,9.99\nWGT-002,Widget B,14.99",
         "utf-8",
       );
 
       result = await runStep({
-        filePath: tmpInput,
+        fileKey: tmpInput,
         approvedMappings: [
           {
             templateColumn: { title: "Product Name", required: true },
@@ -112,14 +118,8 @@ describe("applyColumnMappingStep", () => {
         ],
       });
     });
-
-    afterAll(async () => {
-      await rm(tmpInput, { force: true });
-      await rm(result.mappedFilePath, { force: true });
-    });
-
     it("returns a file path", () => {
-      expect(result.mappedFilePath).toBeString();
+      expect(result.mappedFileKey).toBeString();
     });
 
     it("uses template column titles as headers", async () => {
@@ -143,18 +143,18 @@ describe("applyColumnMappingStep", () => {
   });
 
   describe("column ordering", () => {
-    const tmpInput = join(SAMPLES_DIR, "tmp-map-order.csv");
+    const tmpInput = "tmp-map-order.csv";
     let result: StepOutput;
 
     beforeAll(async () => {
       await writeFile(
-        tmpInput,
+        join(stores.inputDir, tmpInput),
         "sku,name,price\nWGT-001,Widget A,9.99",
         "utf-8",
       );
 
       result = await runStep({
-        filePath: tmpInput,
+        fileKey: tmpInput,
         approvedMappings: [
           {
             templateColumn: { title: "Price", required: true },
@@ -174,12 +174,6 @@ describe("applyColumnMappingStep", () => {
         ],
       });
     });
-
-    afterAll(async () => {
-      await rm(tmpInput, { force: true });
-      await rm(result.mappedFilePath, { force: true });
-    });
-
     it("writes headers in mapping order, not original CSV order", async () => {
       const { headers } = await parseOutput(result);
       expect(headers).toEqual(["Price", "SKU", "Product Name"]);
@@ -192,18 +186,18 @@ describe("applyColumnMappingStep", () => {
   });
 
   describe("column filtering", () => {
-    const tmpInput = join(SAMPLES_DIR, "tmp-map-filter.csv");
+    const tmpInput = "tmp-map-filter.csv";
     let result: StepOutput;
 
     beforeAll(async () => {
       await writeFile(
-        tmpInput,
+        join(stores.inputDir, tmpInput),
         "name,price,sku,quantity\nWidget A,9.99,WGT-001,100",
         "utf-8",
       );
 
       result = await runStep({
-        filePath: tmpInput,
+        fileKey: tmpInput,
         approvedMappings: [
           {
             templateColumn: { title: "Product Name", required: true },
@@ -223,12 +217,6 @@ describe("applyColumnMappingStep", () => {
         ],
       });
     });
-
-    afterAll(async () => {
-      await rm(tmpInput, { force: true });
-      await rm(result.mappedFilePath, { force: true });
-    });
-
     it("excludes template columns with no csvHeader", async () => {
       const { headers } = await parseOutput(result);
       expect(headers).not.toContain("SKU");
@@ -246,21 +234,20 @@ describe("applyColumnMappingStep", () => {
   });
 
   describe("required column enforcement", () => {
-    const tmpInput = join(SAMPLES_DIR, "tmp-map-required.csv");
+    const tmpInput = "tmp-map-required.csv";
 
     beforeAll(async () => {
-      await writeFile(tmpInput, "name,price\nWidget A,9.99", "utf-8");
+      await writeFile(
+        join(stores.inputDir, tmpInput),
+        "name,price\nWidget A,9.99",
+        "utf-8",
+      );
     });
 
     beforeEach(() => mockRecordMetrics.mockClear());
-
-    afterAll(async () => {
-      await rm(tmpInput, { force: true });
-    });
-
     it("bails when a required column has no csvHeader", async () => {
       const result = await runStepRaw({
-        filePath: tmpInput,
+        fileKey: tmpInput,
         approvedMappings: [
           {
             templateColumn: { title: "Product Name", required: true },
@@ -288,7 +275,7 @@ describe("applyColumnMappingStep", () => {
 
     it("includes missing required column titles in bail reason", async () => {
       const result = await runStepRaw({
-        filePath: tmpInput,
+        fileKey: tmpInput,
         approvedMappings: [
           {
             templateColumn: { title: "Product Name", required: true },
@@ -314,7 +301,7 @@ describe("applyColumnMappingStep", () => {
 
     it("proceeds normally when all required columns are mapped and optional ones are not", async () => {
       const result = await runStepRaw({
-        filePath: tmpInput,
+        fileKey: tmpInput,
         approvedMappings: [
           {
             templateColumn: { title: "Product Name", required: true },
@@ -334,8 +321,7 @@ describe("applyColumnMappingStep", () => {
         ],
       });
 
-      expect((result as any).mappedFilePath).toBeString();
-      await rm((result as any).mappedFilePath, { force: true });
+      expect((result as any).mappedFileKey).toBeString();
     });
   });
 });

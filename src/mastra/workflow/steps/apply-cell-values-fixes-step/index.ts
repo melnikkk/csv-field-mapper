@@ -1,10 +1,8 @@
 import { createStep } from "@mastra/core/workflows";
-import { mkdir, readFile, writeFile } from "fs/promises";
-import { join } from "path";
 import { randomUUID } from "crypto";
 import Papa from "papaparse";
 import { z } from "zod";
-import { getOutputsDirPath } from "../../shared/utils/getOutputsDirPath";
+import { getOutputStore } from "../../shared/storage";
 import { cellValidationResultsSchema } from "../../shared/schemas/validationSchema";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 
@@ -14,18 +12,19 @@ export const applyCellValuesFixesStep = createStep({
     approvedFixes: cellValidationResultsSchema,
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
-    validatedFilePath: z.string(),
+    validatedFileKey: z.string(),
   }),
   outputSchema: z.object({
-    outputFilePath: z.string(),
+    outputFileKey: z.string(),
     autoFixed: cellValidationResultsSchema,
     appliedFixes: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
   }),
   execute: async ({ inputData }) => {
-    const { approvedFixes, autoFixed, approvedMappings, validatedFilePath } =
+    const { approvedFixes, autoFixed, approvedMappings, validatedFileKey } =
       inputData;
 
+    const outputStore = getOutputStore();
     const applicableFixes = approvedFixes.filter(
       (fix) => fix.fixedValue !== undefined,
     );
@@ -34,12 +33,12 @@ export const applyCellValuesFixesStep = createStep({
       return {
         autoFixed,
         approvedMappings,
-        outputFilePath: validatedFilePath,
+        outputFileKey: validatedFileKey,
         appliedFixes: [],
       };
     }
 
-    const content = await readFile(validatedFilePath, "utf-8");
+    const content = await outputStore.get(validatedFileKey);
     const { data } = Papa.parse<Array<string>>(content, {
       header: false,
       skipEmptyLines: true,
@@ -57,21 +56,15 @@ export const applyCellValuesFixesStep = createStep({
       }
     }
 
-    const outputsDir = getOutputsDirPath();
-    await mkdir(outputsDir, { recursive: true });
-    const outputFilePath = join(
-      outputsDir,
-      `csv-mapper-final-${randomUUID()}.csv`,
-    );
+    const outputFileKey = `csv-mapper-final-${randomUUID()}.csv`;
 
-    await writeFile(
-      outputFilePath,
+    await outputStore.put(
+      outputFileKey,
       Papa.unparse([headers, ...outputRows]),
-      "utf-8",
     );
 
     return {
-      outputFilePath,
+      outputFileKey,
       autoFixed,
       appliedFixes: applicableFixes,
       approvedMappings,

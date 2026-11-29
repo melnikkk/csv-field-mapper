@@ -18,7 +18,7 @@ export const approveColumnMappingStep = createStep({
   }),
   outputSchema: z.object({
     approvedMappings: mappingResultsSchema.optional(),
-    outputFilePath: z.string().optional(),
+    outputFileKey: z.string().optional(),
     reason: z.string().optional(),
   }),
   stateSchema: workflowStateSchema,
@@ -69,7 +69,7 @@ export const approveColumnMappingStep = createStep({
       });
 
       return bail({
-        outputFilePath: undefined,
+        outputFileKey: undefined,
         reason: "User aborted column mapping",
       });
     }

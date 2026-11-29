@@ -25,13 +25,13 @@ export const proposeCellValuesFixesStep = createStep({
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
     templateColumns: templateColumnsSchema,
-    validatedFilePath: z.string(),
+    validatedFileKey: z.string(),
   }),
   outputSchema: z.object({
     proposedFixes: cellValidationResultsSchema,
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
-    validatedFilePath: z.string(),
+    validatedFileKey: z.string(),
   }),
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, setState }) => {
@@ -40,7 +40,7 @@ export const proposeCellValuesFixesStep = createStep({
       autoFixed,
       approvedMappings,
       templateColumns,
-      validatedFilePath,
+      validatedFileKey,
     } = inputData;
 
     if (needsReview.length === 0) {
@@ -61,7 +61,7 @@ export const proposeCellValuesFixesStep = createStep({
         proposedFixes: [],
         autoFixed,
         approvedMappings,
-        validatedFilePath,
+        validatedFileKey,
       };
     }
 
@@ -131,6 +131,6 @@ export const proposeCellValuesFixesStep = createStep({
       },
     });
 
-    return { proposedFixes, autoFixed, approvedMappings, validatedFilePath };
+    return { proposedFixes, autoFixed, approvedMappings, validatedFileKey };
   },
 });

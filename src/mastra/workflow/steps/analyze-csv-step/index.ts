@@ -1,14 +1,13 @@
 import { createStep } from "@mastra/core/workflows";
-import { readFile, stat } from "fs/promises";
 import Papa from "papaparse";
 import { z } from "zod";
 import { recordMetrics } from "../../../metrics/record";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
-import { resolveInputFilePath } from "../../shared/utils/resolveInputFilePath";
+import { getInputStore } from "../../shared/storage";
 import {
   DUPLICATE_HEADERS_PREFIX,
   EMPTY_FILE,
-  FILE_OUTSIDE_INPUT_DIR,
+  FILE_KEY_NOT_FOUND,
   FILE_NOT_UTF8,
   FILE_TOO_LARGE,
   SAMPLE_ROW_COUNT,
@@ -18,7 +17,7 @@ import { findDuplicateHeaders } from "./utils";
 export const analyzeCsvStep = createStep({
   id: "analyze-csv",
   inputSchema: z.object({
-    filePath: z.string().nonempty(),
+    fileKey: z.string().nonempty(),
     maxFileSize: z.number().positive(),
   }),
   outputSchema: z.object({
@@ -28,7 +27,7 @@ export const analyzeCsvStep = createStep({
   }),
   stateSchema: workflowStateSchema,
   execute: async ({ inputData, state, bail, mastra, runId }) => {
-    const { filePath, maxFileSize } = inputData;
+    const { fileKey, maxFileSize } = inputData;
 
     const bailWithReason = async (reason: string) => {
       await recordMetrics({
@@ -39,19 +38,17 @@ export const analyzeCsvStep = createStep({
       return bail({ reason });
     };
 
-    const resolvedFilePath = await resolveInputFilePath(filePath);
+    const inputStore = getInputStore();
 
-    if (resolvedFilePath === undefined) {
-      return bailWithReason(FILE_OUTSIDE_INPUT_DIR);
+    if (!(await inputStore.exists(fileKey))) {
+      return bailWithReason(FILE_KEY_NOT_FOUND);
     }
 
-    const { size } = await stat(resolvedFilePath);
-
-    if (size > maxFileSize) {
+    if ((await inputStore.size(fileKey)) > maxFileSize) {
       return bailWithReason(FILE_TOO_LARGE);
     }
 
-    const content = await readFile(resolvedFilePath, "utf-8");
+    const content = await inputStore.get(fileKey);
 
     if (content.includes("�")) {
       return bailWithReason(FILE_NOT_UTF8);

@@ -7,17 +7,17 @@ import {
   it,
   mock,
 } from "bun:test";
-import { mkdtemp, rm, writeFile } from "fs/promises";
-import { tmpdir } from "os";
+import { writeFile } from "fs/promises";
 import { join } from "path";
 import { Mastra } from "@mastra/core";
 import { LibSQLStore } from "@mastra/libsql";
+import { createTempStores } from "../shared/testUtils/tempStores";
 
 const mockGenerateText = mock((_args?: unknown): Promise<unknown> => {
   throw new Error("unexpected");
 });
 const mockRecordMetrics = mock((_input?: unknown) =>
-  Promise.resolve("/mock/metrics.json"),
+  Promise.resolve("mock-metrics.json"),
 );
 
 mock.module("ai", () => ({
@@ -41,22 +41,18 @@ const template: WorkflowInputData["template"] = {
 };
 
 describe("workflow state across suspend/resume", () => {
-  let dir: string;
-  let filePath: string;
-  const originalInputDir = process.env.INPUT_DIR;
+  const stores = createTempStores();
+  const fileKey = "input.csv";
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "csv-mapper-state-"));
-    filePath = join(dir, "input.csv");
-    await writeFile(filePath, "who,mail\nAda,ada@example.com\n", "utf-8");
-    process.env.INPUT_DIR = dir;
+    await writeFile(
+      join(stores.inputDir, fileKey),
+      "who,mail\nAda,ada@example.com\n",
+      "utf-8",
+    );
   });
 
-  afterAll(async () => {
-    if (originalInputDir === undefined) delete process.env.INPUT_DIR;
-    else process.env.INPUT_DIR = originalInputDir;
-    await rm(dir, { recursive: true, force: true });
-  });
+  afterAll(stores.cleanup);
 
   beforeEach(() => {
     mockGenerateText.mockReset();
@@ -92,7 +88,7 @@ describe("workflow state across suspend/resume", () => {
 
     const startedAt = new Date(Date.now() - 5_000).toISOString();
     let result = await run.start({
-      inputData: { filePath, template, startedAt },
+      inputData: { fileKey, template, startedAt },
     });
 
     expect(result.status).toBe("suspended");
@@ -140,8 +136,12 @@ describe("workflow state across suspend/resume", () => {
   });
 
   it("passes accumulated metrics to recordMetrics when the second approval aborts", async () => {
-    const badFilePath = join(dir, "bad-email.csv");
-    await writeFile(badFilePath, "who,mail\nAda,not-an-email\n", "utf-8");
+    const badFileKey = "bad-email.csv";
+    await writeFile(
+      join(stores.inputDir, badFileKey),
+      "who,mail\nAda,not-an-email\n",
+      "utf-8",
+    );
     const validatedTemplate: WorkflowInputData["template"] = {
       ...template,
       columns: [
@@ -187,7 +187,7 @@ describe("workflow state across suspend/resume", () => {
     const run = await mastra.getWorkflow("csvFieldMapperWorkflow").createRun();
 
     const first = await run.start({
-      inputData: { filePath: badFilePath, template: validatedTemplate },
+      inputData: { fileKey: badFileKey, template: validatedTemplate },
     });
     expect(first.status).toBe("suspended");
     expect(first.status === "suspended" && first.suspended[0]).toContain(

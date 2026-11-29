@@ -1,9 +1,11 @@
-import { rm } from "fs/promises";
+import { getOutputStore } from "../storage";
 
 export const cleanupIntermediateFiles = async (
-  paths: Array<string | undefined>,
+  keys: Array<string | undefined>,
 ): Promise<void> => {
+  const outputStore = getOutputStore();
+
   await Promise.all(
-    paths.flatMap((path) => (path ? [rm(path, { force: true })] : [])),
+    keys.flatMap((key) => (key ? [outputStore.delete(key)] : [])),
   );
 };

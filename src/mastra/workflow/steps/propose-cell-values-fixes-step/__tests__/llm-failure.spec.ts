@@ -35,7 +35,7 @@ const execute = async (count: number) => {
       autoFixed: [],
       approvedMappings: [],
       templateColumns,
-      validatedFilePath: "/tmp/x.csv",
+      validatedFileKey: "x.csv",
     },
     state: harness.state,
     setState: harness.setState,
