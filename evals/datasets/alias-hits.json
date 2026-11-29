@@ -1,0 +1,26 @@
+{
+  "name": "alias-hits",
+  "description": "Every header is covered by the alias dictionary.",
+  "headerRow": ["fname", "surname", "e-mail"],
+  "sampleRows": [
+    ["Ada", "Lovelace", "ada@example.com"],
+    ["Alan", "Turing", "alan@example.com"]
+  ],
+  "template": {
+    "columns": [
+      { "title": "First Name", "required": true },
+      { "title": "Last Name", "required": true },
+      { "title": "Email", "required": true }
+    ],
+    "aliasDictionary": {
+      "First Name": ["fname", "given name"],
+      "Last Name": ["surname", "family name"],
+      "Email": ["e-mail", "email address"]
+    }
+  },
+  "expected": {
+    "First Name": "fname",
+    "Last Name": "surname",
+    "Email": "e-mail"
+  }
+}

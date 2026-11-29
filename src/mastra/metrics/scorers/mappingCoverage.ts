@@ -3,12 +3,12 @@ import { z } from "zod";
 import { runMetricsSchema } from "../schemas";
 import { computeScores } from "../report";
 
-export const mappingAccuracyScorer = createScorer({
-  id: "mapping-accuracy",
+export const mappingCoverageScorer = createScorer({
+  id: "mapping-coverage",
   description:
-    "Scores how accurately CSV columns were mapped to template columns",
+    "Scores how many template columns received a CSV column mapping (coverage, not correctness)",
   type: {
     input: z.undefined(),
     output: runMetricsSchema,
   },
-}).generateScore(({ run }) => computeScores(run.output).mappingAccuracy);
+}).generateScore(({ run }) => computeScores(run.output).mappingCoverage);

@@ -4,7 +4,7 @@ import type { RunMetrics } from "./schemas";
 import { MAX_EXPECTED_HITL, TOKEN_BUDGET } from "./constants";
 
 export function computeScores(metrics: RunMetrics): {
-  mappingAccuracy: number;
+  mappingCoverage: number;
   efficiency: number;
   hitlBurden: number;
 } {
@@ -15,7 +15,7 @@ export function computeScores(metrics: RunMetrics): {
       ? (aliasDictMapped + llmMapped) / totalTemplateColumns
       : 0;
   const confidenceBonus = avgLlmConfidence != null ? avgLlmConfidence * 0.1 : 0;
-  const mappingAccuracy = Math.min(1, mappedRatio + confidenceBonus);
+  const mappingCoverage = Math.min(1, mappedRatio + confidenceBonus);
 
   const { totalInputTokens, totalOutputTokens } = metrics.efficiency;
   const efficiency = Math.max(
@@ -36,7 +36,7 @@ export function computeScores(metrics: RunMetrics): {
     1 - (suspensions + columnMappingRevisionCount) / MAX_EXPECTED_HITL,
   );
 
-  return { mappingAccuracy, efficiency, hitlBurden };
+  return { mappingCoverage, efficiency, hitlBurden };
 }
 
 export async function writeMetricsReport(
