@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, it } from "bun:test";
 import { proposeCellValuesFixesStep } from "../index";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 type LlmFix = { columnTitle: string; rowIndex: number; proposedValue: string };
 
@@ -44,8 +45,9 @@ const makeCells = (count: number): Array<Cell> =>
     failedRules: ["Must be a number"],
   }));
 
-const execute = (needsReview: Array<Cell>) =>
-  (proposeCellValuesFixesStep as any).execute({
+const execute = async (needsReview: Array<Cell>) => {
+  const harness = createStateHarness();
+  const result = await (proposeCellValuesFixesStep as any).execute({
     inputData: {
       needsReview,
       autoFixed: [],
@@ -53,7 +55,12 @@ const execute = (needsReview: Array<Cell>) =>
       templateColumns,
       validatedFilePath: "/tmp/x.csv",
     },
+    state: harness.state,
+    setState: harness.setState,
   });
+
+  return { ...result, runMetrics: harness.state.runMetrics };
+};
 
 const respondWith = (fixes: Array<LlmFix>) =>
   mockGenerateText.mockImplementationOnce(() =>
@@ -114,12 +121,12 @@ describe("proposeCellValuesFixesStep", () => {
       const result = await execute(makeCells(250));
       expect(mockGenerateText).toHaveBeenCalledTimes(3);
       expect(result.proposedFixes).toHaveLength(250);
-      expect(result._runMetrics.cellFixesLlm).toMatchObject({
+      expect(result.runMetrics.cellFixesLlm).toMatchObject({
         llmCalled: true,
         inputTokens: 30,
         outputTokens: 15,
       });
-      expect(result._runMetrics.cellFixesLlm.durationMs).toBeGreaterThanOrEqual(
+      expect(result.runMetrics.cellFixesLlm.durationMs).toBeGreaterThanOrEqual(
         0,
       );
     });
@@ -149,7 +156,7 @@ describe("proposeCellValuesFixesStep", () => {
       process.env.CELL_FIX_MAX_CELLS = "0";
       const result = await execute(makeCells(5));
       expect(mockGenerateText).not.toHaveBeenCalled();
-      expect(result._runMetrics.cellFixesLlm.llmCalled).toBe(false);
+      expect(result.runMetrics.cellFixesLlm.llmCalled).toBe(false);
     });
   });
 });

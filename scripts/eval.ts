@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "fs/promises";
 import { join, resolve } from "path";
 import { mock } from "bun:test";
+import type { WorkflowState } from "../src/mastra/workflow/shared/schemas/workflowStateSchema";
 import { loadDatasets, type EvalSample } from "../evals/dataset";
 import {
   buildResults,
@@ -28,6 +29,8 @@ interface ProposeStepInput {
 
 type ProposeStepExecute = (args: {
   inputData: ProposeStepInput;
+  state: WorkflowState;
+  setState: (state: WorkflowState) => Promise<void>;
 }) => Promise<{ mappingResults: MappingResults }>;
 
 const stubLlm = (): void => {
@@ -61,6 +64,12 @@ const runSample = async (
       templateColumns: sample.template.columns,
       aliasDictionary: sample.template.aliasDictionary,
     },
+    state: {
+      runMetrics: {},
+      startedAt: new Date().toISOString(),
+      totalTemplateColumns: sample.template.columns.length,
+    },
+    setState: async () => {},
   });
 
   const proposed: ProposedMapping = Object.fromEntries(

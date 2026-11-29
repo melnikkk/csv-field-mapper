@@ -13,7 +13,7 @@ import {
 import { applyFixer, createCellValidator } from "./utils";
 import { CellValueValidationStatus } from "./constants";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
-import { runMetricsAccumulatorSchema } from "../../../metrics/schemas";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 
 export const validateCellValuesStep = createStep({
   id: "validate-cell-values-step",
@@ -21,16 +21,15 @@ export const validateCellValuesStep = createStep({
     mappedFilePath: z.string(),
     templateColumns: templateColumnsSchema,
     approvedMappings: mappingResultsSchema,
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
   outputSchema: z.object({
     validatedFilePath: z.string(),
     autoFixed: cellValidationResultsSchema,
     needsReview: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
-  execute: async ({ inputData }) => {
+  stateSchema: workflowStateSchema,
+  execute: async ({ inputData, state, setState }) => {
     const { mappedFilePath, templateColumns, approvedMappings } = inputData;
 
     const content = await readFile(mappedFilePath, "utf-8");
@@ -106,18 +105,17 @@ export const validateCellValuesStep = createStep({
       "utf-8",
     );
 
-    return {
-      validatedFilePath,
-      autoFixed,
-      needsReview,
-      approvedMappings,
-      _runMetrics: {
-        ...inputData._runMetrics,
+    await setState({
+      ...state,
+      runMetrics: {
+        ...state.runMetrics,
         cellValidationCounts: {
           autoFixedCount: autoFixed.length,
           needsReviewCount: needsReview.length,
         },
       },
-    };
+    });
+
+    return { validatedFilePath, autoFixed, needsReview, approvedMappings };
   },
 });

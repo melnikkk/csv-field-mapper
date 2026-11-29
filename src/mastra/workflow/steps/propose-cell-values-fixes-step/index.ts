@@ -11,7 +11,7 @@ import {
   generateTextWithRetry,
   getErrorMessage,
 } from "../../shared/utils/generateTextWithRetry";
-import { runMetricsAccumulatorSchema } from "../../../metrics/schemas";
+import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { runValidators } from "../validate-cell-values-step/utils";
 import { CELL_FIX_BATCH_SIZE, getCellFixMaxCells } from "./constants";
 
@@ -26,16 +26,15 @@ export const proposeCellValuesFixesStep = createStep({
     approvedMappings: mappingResultsSchema,
     templateColumns: templateColumnsSchema,
     validatedFilePath: z.string(),
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
   outputSchema: z.object({
     proposedFixes: cellValidationResultsSchema,
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
     validatedFilePath: z.string(),
-    _runMetrics: runMetricsAccumulatorSchema.optional(),
   }),
-  execute: async ({ inputData }) => {
+  stateSchema: workflowStateSchema,
+  execute: async ({ inputData, state, setState }) => {
     const {
       needsReview,
       autoFixed,
@@ -45,13 +44,10 @@ export const proposeCellValuesFixesStep = createStep({
     } = inputData;
 
     if (needsReview.length === 0) {
-      return {
-        proposedFixes: [],
-        autoFixed,
-        approvedMappings,
-        validatedFilePath,
-        _runMetrics: {
-          ...inputData._runMetrics,
+      await setState({
+        ...state,
+        runMetrics: {
+          ...state.runMetrics,
           cellFixesLlm: {
             llmCalled: false,
             inputTokens: 0,
@@ -59,6 +55,13 @@ export const proposeCellValuesFixesStep = createStep({
             durationMs: 0,
           },
         },
+      });
+
+      return {
+        proposedFixes: [],
+        autoFixed,
+        approvedMappings,
+        validatedFilePath,
       };
     }
 
@@ -112,13 +115,10 @@ export const proposeCellValuesFixesStep = createStep({
         : cell;
     });
 
-    return {
-      proposedFixes,
-      autoFixed,
-      approvedMappings,
-      validatedFilePath,
-      _runMetrics: {
-        ...inputData._runMetrics,
+    await setState({
+      ...state,
+      runMetrics: {
+        ...state.runMetrics,
         cellFixesLlm: {
           llmCalled: cellsForLlm.length > 0,
           inputTokens,
@@ -129,6 +129,8 @@ export const proposeCellValuesFixesStep = createStep({
           }),
         },
       },
-    };
+    });
+
+    return { proposedFixes, autoFixed, approvedMappings, validatedFilePath };
   },
 });

@@ -23,6 +23,7 @@ mock.module("../../../../metrics/record", () => ({
 import { approveCellValuesFixesStep } from "../index";
 import { CellValueValidationStatus } from "../../validate-cell-values-step/constants";
 import type { CellValidationResult } from "../../../shared/schemas/validationSchema";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 const makeFix = (
   overrides?: Partial<CellValidationResult>,
@@ -36,29 +37,40 @@ const makeFix = (
   ...overrides,
 });
 
-const runExecute = (params: {
+const STARTED_AT = "2026-01-01T00:00:00.000Z";
+
+const runExecute = async (params: {
   inputData: {
     proposedFixes: CellValidationResult[];
     autoFixed: CellValidationResult[];
     approvedMappings: unknown[];
     templateColumns?: unknown[];
     validatedFilePath: string;
-    startedAt?: string;
-    totalTemplateColumns?: number;
-    _runMetrics?: Record<string, unknown>;
   };
   resumeData?: unknown;
   suspend?: (payload: unknown) => unknown;
   bail?: (payload: unknown) => unknown;
   getStepResult?: (step: unknown) => unknown;
-}) =>
+}) => {
+  const harness = createStateHarness({
+    startedAt: STARTED_AT,
+    totalTemplateColumns: 2,
+    runMetrics: {
+      cellValidationCounts: { autoFixedCount: 0, needsReviewCount: 1 },
+    },
+  });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (approveCellValuesFixesStep as any).execute({
+  const result = await (approveCellValuesFixesStep as any).execute({
     suspend: () => {},
     bail: () => {},
     getStepResult: () => undefined,
+    state: harness.state,
+    setState: harness.setState,
     ...params,
   });
+
+  return { result, harness };
+};
 
 describe("approveCellValuesFixesStep", () => {
   beforeEach(() => mockRecordMetrics.mockClear());
@@ -67,13 +79,12 @@ describe("approveCellValuesFixesStep", () => {
     it("returns empty approvedFixes without suspending when proposedFixes is empty", async () => {
       const suspend = mock(() => {});
 
-      const result = await runExecute({
+      const { result, harness } = await runExecute({
         inputData: {
           proposedFixes: [],
           autoFixed: [],
           approvedMappings: [],
           validatedFilePath: "/tmp/test.csv",
-          _runMetrics: {},
         },
         suspend,
       });
@@ -84,10 +95,10 @@ describe("approveCellValuesFixesStep", () => {
         autoFixed: [],
         approvedMappings: [],
         validatedFilePath: "/tmp/test.csv",
-        _runMetrics: { approveCellFixesHitl: { suspended: false } },
       });
-      expect(result._runMetrics.approveCellFixesHitl).toEqual({
-        suspended: false,
+      expect(harness.state.runMetrics).toEqual({
+        cellValidationCounts: { autoFixedCount: 0, needsReviewCount: 1 },
+        approveCellFixesHitl: { suspended: false },
       });
     });
 
@@ -102,7 +113,6 @@ describe("approveCellValuesFixesStep", () => {
           autoFixed,
           approvedMappings: [],
           validatedFilePath: "/tmp/test.csv",
-          _runMetrics: {},
         },
         suspend,
       });
@@ -121,15 +131,22 @@ describe("approveCellValuesFixesStep", () => {
           autoFixed: [],
           approvedMappings: [],
           validatedFilePath: "/tmp/test.csv",
-          startedAt: new Date().toISOString(),
-          totalTemplateColumns: 1,
-          _runMetrics: {},
         },
         resumeData: { action: "abort" },
         bail,
       });
 
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
+      expect(mockRecordMetrics).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startedAt: STARTED_AT,
+          totalTemplateColumns: 2,
+          runMetrics: {
+            cellValidationCounts: { autoFixedCount: 0, needsReviewCount: 1 },
+            approveCellFixesHitl: { suspended: true },
+          },
+        }),
+      );
 
       expect(bail).toHaveBeenCalledWith({
         outputFilePath: undefined,
@@ -151,8 +168,6 @@ describe("approveCellValuesFixesStep", () => {
           autoFixed: [],
           approvedMappings: [],
           validatedFilePath,
-          startedAt: new Date().toISOString(),
-          totalTemplateColumns: 1,
         },
         resumeData: { action: "abort" },
         getStepResult: () => ({ mappedFilePath }),
@@ -167,13 +182,12 @@ describe("approveCellValuesFixesStep", () => {
     it("returns proposedFixes as approvedFixes on approve action", async () => {
       const fixes = [makeFix()];
 
-      const result = await runExecute({
+      const { result, harness } = await runExecute({
         inputData: {
           proposedFixes: fixes,
           autoFixed: [],
           approvedMappings: [],
           validatedFilePath: "/tmp/test.csv",
-          _runMetrics: {},
         },
         resumeData: { action: "approve" },
       });
@@ -183,9 +197,8 @@ describe("approveCellValuesFixesStep", () => {
         autoFixed: [],
         approvedMappings: [],
         validatedFilePath: "/tmp/test.csv",
-        _runMetrics: { approveCellFixesHitl: { suspended: true } },
       });
-      expect(result._runMetrics.approveCellFixesHitl).toEqual({
+      expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
         suspended: true,
       });
     });
@@ -204,7 +217,6 @@ describe("approveCellValuesFixesStep", () => {
       approvedMappings: [],
       templateColumns,
       validatedFilePath: "/tmp/test.csv",
-      _runMetrics: {},
     });
 
     it("applies human values to matching proposals and keeps untouched ones", async () => {
@@ -213,7 +225,7 @@ describe("approveCellValuesFixesStep", () => {
         makeFix({ rowIndex: 1, fixedValue: "llm1" }),
       ];
 
-      const result = await runExecute({
+      const { result, harness } = await runExecute({
         inputData: reviseInput(proposed),
         resumeData: {
           action: "revise",
@@ -228,14 +240,16 @@ describe("approveCellValuesFixesStep", () => {
         autoFixed: [],
         approvedMappings: [],
         validatedFilePath: "/tmp/test.csv",
-        _runMetrics: { approveCellFixesHitl: { suspended: true } },
+      });
+      expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
+        suspended: true,
       });
     });
 
     it("ignores injected fields beyond the corrected value", async () => {
       const proposed = [makeFix()];
 
-      const result = await runExecute({
+      const { result } = await runExecute({
         inputData: reviseInput(proposed),
         resumeData: {
           action: "revise",
@@ -259,7 +273,7 @@ describe("approveCellValuesFixesStep", () => {
     it("accepts an empty value for an optional column without validators", async () => {
       const proposed = [makeFix({ columnTitle: "Note" })];
 
-      const result = await runExecute({
+      const { result } = await runExecute({
         inputData: reviseInput(proposed),
         resumeData: {
           action: "revise",
@@ -299,8 +313,6 @@ describe("approveCellValuesFixesStep", () => {
       await runExecute({
         inputData: {
           ...reviseInput([makeFix()]),
-          startedAt: new Date().toISOString(),
-          totalTemplateColumns: 2,
         },
         resumeData: { action: "revise", correctedFixes: [correction] },
         bail,

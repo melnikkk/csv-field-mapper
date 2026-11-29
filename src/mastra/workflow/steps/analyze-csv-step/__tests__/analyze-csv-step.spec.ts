@@ -44,6 +44,9 @@ function runStep(
     inputData: {
       filePath,
       maxFileSize,
+    },
+    state: {
+      runMetrics: {},
       startedAt: STARTED_AT,
       totalTemplateColumns: 3,
     },
@@ -147,6 +150,12 @@ describe("analyzeCsvStep", () => {
 
       expect(result).toEqual({ reason: FILE_NOT_UTF8 });
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
+      expect(mockRecordMetrics).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startedAt: STARTED_AT,
+          totalTemplateColumns: 3,
+        }),
+      );
     });
   });
 

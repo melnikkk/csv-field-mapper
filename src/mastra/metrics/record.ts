@@ -18,7 +18,7 @@ interface RecordMetricsInput {
   appliedFixes?: CellValidationResults;
   startedAt: string;
   totalTemplateColumns: number;
-  _runMetrics?: RunMetricsAccumulator;
+  runMetrics?: RunMetricsAccumulator;
   mastra?: Mastra;
   workflowRunId?: string;
 }
@@ -32,7 +32,7 @@ export async function recordMetrics(
     appliedFixes = [],
     startedAt,
     totalTemplateColumns,
-    _runMetrics,
+    runMetrics: accumulator,
     mastra,
     workflowRunId,
   } = input;
@@ -40,11 +40,11 @@ export async function recordMetrics(
   const runId = randomUUID();
   const totalDurationMs = Date.now() - new Date(startedAt).getTime();
 
-  const col = _runMetrics?.columnMappingLlm;
-  const cellCounts = _runMetrics?.cellValidationCounts;
-  const cellFixes = _runMetrics?.cellFixesLlm;
-  const approvMapping = _runMetrics?.approveMappingHitl;
-  const approvCellFixes = _runMetrics?.approveCellFixesHitl;
+  const col = accumulator?.columnMappingLlm;
+  const cellCounts = accumulator?.cellValidationCounts;
+  const cellFixes = accumulator?.cellFixesLlm;
+  const approvMapping = accumulator?.approveMappingHitl;
+  const approvCellFixes = accumulator?.approveCellFixesHitl;
 
   const totalInputTokens =
     (col?.inputTokens ?? 0) + (cellFixes?.inputTokens ?? 0);

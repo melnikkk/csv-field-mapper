@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, mock, it } from "bun:test";
 import { proposeCellValuesFixesStep } from "../index";
+import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 const mockGenerateText = mock(
   (_args?: unknown): Promise<unknown> => Promise.reject(new Error("LLM down")),
@@ -26,8 +27,9 @@ const makeCells = (count: number) =>
     failedRules: ["Must be a whole number"],
   }));
 
-const execute = (count: number) =>
-  (proposeCellValuesFixesStep as any).execute({
+const execute = async (count: number) => {
+  const harness = createStateHarness();
+  const result = await (proposeCellValuesFixesStep as any).execute({
     inputData: {
       needsReview: makeCells(count),
       autoFixed: [],
@@ -35,7 +37,12 @@ const execute = (count: number) =>
       templateColumns,
       validatedFilePath: "/tmp/x.csv",
     },
+    state: harness.state,
+    setState: harness.setState,
   });
+
+  return { ...result, runMetrics: harness.state.runMetrics };
+};
 
 describe("proposeCellValuesFixesStep LLM failure", () => {
   beforeEach(() => mockGenerateText.mockReset());
@@ -49,12 +56,12 @@ describe("proposeCellValuesFixesStep LLM failure", () => {
     expect(
       result.proposedFixes.every((f: any) => f.fixedValue === undefined),
     ).toBe(true);
-    expect(result._runMetrics.cellFixesLlm).toMatchObject({
+    expect(result.runMetrics.cellFixesLlm).toMatchObject({
       llmCalled: true,
       inputTokens: 0,
       outputTokens: 0,
     });
-    expect(result._runMetrics.cellFixesLlm.llmError).toContain("LLM down");
+    expect(result.runMetrics.cellFixesLlm.llmError).toContain("LLM down");
   });
 
   it("keeps successful batches and sums tokens for them only", async () => {
@@ -70,11 +77,11 @@ describe("proposeCellValuesFixesStep LLM failure", () => {
 
     expect(result.proposedFixes[0].fixedValue).toBe("30");
     expect(result.proposedFixes[100].fixedValue).toBeUndefined();
-    expect(result._runMetrics.cellFixesLlm).toMatchObject({
+    expect(result.runMetrics.cellFixesLlm).toMatchObject({
       inputTokens: 10,
       outputTokens: 5,
     });
-    expect(result._runMetrics.cellFixesLlm.llmError).toContain("1 batch(es)");
+    expect(result.runMetrics.cellFixesLlm.llmError).toContain("1 batch(es)");
   });
 
   it("recovers from a transient failure", async () => {
@@ -89,6 +96,6 @@ describe("proposeCellValuesFixesStep LLM failure", () => {
     const result = await execute(1);
 
     expect(result.proposedFixes[0].fixedValue).toBe("30");
-    expect(result._runMetrics.cellFixesLlm.llmError).toBeUndefined();
+    expect(result.runMetrics.cellFixesLlm.llmError).toBeUndefined();
   });
 });
