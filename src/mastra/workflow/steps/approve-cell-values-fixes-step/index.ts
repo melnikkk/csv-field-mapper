@@ -122,6 +122,11 @@ export const approveCellValuesFixesStep = createStep({
           workflowRunId: runId,
         });
 
+        await cleanupIntermediateFiles([
+          validatedFilePath,
+          getStepResult(applyColumnMappingStep)?.mappedFilePath,
+        ]);
+
         return bail({
           reason: `Invalid cell value fixes revision: ${revision.errors.join("; ")}`,
         });

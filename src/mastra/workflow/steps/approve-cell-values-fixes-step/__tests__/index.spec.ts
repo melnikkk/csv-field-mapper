@@ -312,6 +312,31 @@ describe("approveCellValuesFixesStep", () => {
       });
     });
 
+    it("records metrics first, then deletes the validated and mapped files on a rejected revise", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "approve-revise-"));
+      const validatedFilePath = join(dir, "validated.csv");
+      const mappedFilePath = join(dir, "mapped.csv");
+      await writeFile(validatedFilePath, "a\n1");
+      await writeFile(mappedFilePath, "a\n1");
+      filesExistWhenRecorded.length = 0;
+
+      await runExecute({
+        inputData: { ...reviseInput([makeFix()]), validatedFilePath },
+        resumeData: {
+          action: "revise",
+          correctedFixes: [
+            { rowIndex: 5, columnTitle: "Name", fixedValue: "valid" },
+          ],
+        },
+        getStepResult: () => ({ mappedFilePath }),
+      });
+
+      expect(recordedFilePath).toBe(validatedFilePath);
+      expect(filesExistWhenRecorded).toEqual([true]);
+      await expect(access(validatedFilePath)).rejects.toThrow();
+      await expect(access(mappedFilePath)).rejects.toThrow();
+    });
+
     it("bails on duplicate corrections for the same cell", async () => {
       const bail = mock(() => {});
       const correction = {
