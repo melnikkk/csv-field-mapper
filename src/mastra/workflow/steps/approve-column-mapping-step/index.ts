@@ -8,6 +8,10 @@ import { markSuspended, settleHumanWait } from "../../shared/utils/humanWait";
 import { recordMetrics } from "../../../metrics/record";
 import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import { reviseMappings } from "./reviseMappings";
+import {
+  abortedOutput,
+  failedOutput,
+} from "../../shared/utils/workflowOutputs";
 
 export const approveColumnMappingStep = createStep({
   id: "approve-column-mapping-step",
@@ -18,8 +22,6 @@ export const approveColumnMappingStep = createStep({
   }),
   outputSchema: z.object({
     approvedMappings: mappingResultsSchema.optional(),
-    outputFileKey: z.string().optional(),
-    reason: z.string().optional(),
   }),
   stateSchema: workflowStateSchema,
   suspendSchema: z.object({ mappingResults: mappingResultsSchema }),
@@ -58,7 +60,7 @@ export const approveColumnMappingStep = createStep({
     const settled = settleHumanWait(state);
 
     if (action === "abort") {
-      await recordMetrics({
+      const metricsFileKey = await recordMetrics({
         ...settled,
         runMetrics: {
           ...state.runMetrics,
@@ -68,10 +70,13 @@ export const approveColumnMappingStep = createStep({
         runId,
       });
 
-      return bail({
-        outputFileKey: undefined,
-        reason: "User aborted column mapping",
-      });
+      return bail(
+        abortedOutput({
+          reason: "User aborted column mapping",
+          metricsFileKey,
+          stage: "column-mapping",
+        }),
+      );
     }
 
     let approvedMappings = mappingResults;
@@ -85,7 +90,7 @@ export const approveColumnMappingStep = createStep({
       });
 
       if (!revision.ok) {
-        await recordMetrics({
+        const metricsFileKey = await recordMetrics({
           ...settled,
           runMetrics: {
             ...state.runMetrics,
@@ -95,9 +100,13 @@ export const approveColumnMappingStep = createStep({
           runId,
         });
 
-        return bail({
-          reason: `Invalid column mapping revision: ${revision.errors.join("; ")}`,
-        });
+        return bail(
+          failedOutput({
+            reason: `Invalid column mapping revision: ${revision.errors.join("; ")}`,
+            metricsFileKey,
+            stage: "approve-column-mapping",
+          }),
+        );
       }
 
       approvedMappings = revision.mappings;

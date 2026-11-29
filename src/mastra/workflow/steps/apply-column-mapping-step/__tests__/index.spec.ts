@@ -262,7 +262,13 @@ describe("applyColumnMappingStep", () => {
         ],
       });
 
-      expect(result).toEqual({ reason: "Required columns not mapped: SKU" });
+      expect(result).toEqual({
+        status: "failed",
+        failedAt: "apply-column-mapping",
+        reason: "Required columns not mapped: SKU",
+        metricsFileKey: "mock-metrics.json",
+        metricsFilePath: expect.stringMatching(/mock-metrics\.json$/),
+      });
       expect(mockRecordMetrics).toHaveBeenCalledTimes(1);
       expect(mockRecordMetrics).toHaveBeenCalledWith(
         expect.objectContaining({

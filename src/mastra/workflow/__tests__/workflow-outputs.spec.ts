@@ -16,6 +16,7 @@ mock.module("ai", () => ({
 mock.module("../../models", () => ({ geminiFlash: "mock-gemini" }));
 
 import { csvFieldMapperWorkflow } from "../index";
+import { workflowOutputSchema } from "../shared/schemas/workflowOutputSchema";
 import type { WorkflowInputData } from "../shared/schemas/workflowInputSchema";
 
 const template: WorkflowInputData["template"] = {
@@ -74,24 +75,27 @@ describe("workflow outputs", () => {
 
     expect(result.status).toBe("success");
     if (result.status !== "success") return;
+    if (result.result.status !== "completed") {
+      throw new Error(`unexpected output status ${result.result.status}`);
+    }
 
     const { outputFileKey, outputFilePath, metricsFileKey, metricsFilePath } =
       result.result;
-    expect(outputFilePath).toBe(join(stores.outputDir, outputFileKey!));
-    expect(metricsFilePath).toBe(join(stores.outputDir, metricsFileKey!));
-    expect(await readFile(outputFilePath!, "utf-8")).toBe(
+    expect(outputFilePath).toBe(join(stores.outputDir, outputFileKey));
+    expect(metricsFilePath).toBe(join(stores.outputDir, metricsFileKey));
+    expect(await readFile(outputFilePath, "utf-8")).toBe(
       "Full Name,Email\r\nAda,ada@example.com",
     );
-    expect(
-      JSON.parse(await readFile(metricsFilePath!, "utf-8")),
-    ).toHaveProperty("scores");
+    expect(JSON.parse(await readFile(metricsFilePath, "utf-8"))).toHaveProperty(
+      "scores",
+    );
     expect((await readdir(stores.outputDir)).sort()).toEqual(
-      [outputFileKey!, metricsFileKey!].sort(),
+      [outputFileKey, metricsFileKey].sort(),
     );
     expect(await readdir(stores.inputDir)).toEqual(["people.csv"]);
   });
 
-  it("bails with a reason for an input key outside INPUT_DIR and still writes metrics", async () => {
+  it("returns the failed variant for an input key outside INPUT_DIR and still writes metrics", async () => {
     const mastra = new Mastra({
       workflows: { csvFieldMapperWorkflow },
       storage: new LibSQLStore({ id: "outputs-test-2", url: "file::memory:" }),
@@ -104,13 +108,53 @@ describe("workflow outputs", () => {
     });
 
     expect(result.status).toBe("success");
-    expect(result.status === "success" && result.result.reason).toContain(
-      "input store",
-    );
+    if (result.status !== "success") return;
+    expect(result.result).toMatchObject({
+      status: "failed",
+      failedAt: "analyze-csv",
+    });
+    if (result.result.status !== "failed") return;
+    expect(result.result.reason).toContain("input store");
     const added = (await readdir(stores.outputDir)).filter(
       (name) => !before.includes(name),
     );
     expect(added).toHaveLength(1);
     expect(added[0]).toMatch(/^csv-mapper-metrics-.*\.json$/);
+    expect(result.result.metricsFileKey).toBe(added[0]);
+    expect(result.result.metricsFilePath).toBe(
+      join(stores.outputDir, added[0]),
+    );
+    expect(workflowOutputSchema.safeParse(result.result).success).toBe(true);
+  });
+
+  it("returns the aborted variant when the user aborts column mapping", async () => {
+    const mastra = new Mastra({
+      workflows: { csvFieldMapperWorkflow },
+      storage: new LibSQLStore({ id: "outputs-test-3", url: "file::memory:" }),
+    });
+    const run = await mastra.getWorkflow("csvFieldMapperWorkflow").createRun();
+
+    const suspended = await run.start({
+      inputData: { fileKey: "people.csv", template },
+    });
+    expect(suspended.status).toBe("suspended");
+
+    const result = await run.resume({
+      step: "approve-column-mapping-step",
+      resumeData: { action: "abort" },
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") return;
+    expect(result.result).toMatchObject({
+      status: "aborted",
+      abortedAt: "column-mapping",
+      reason: "User aborted column mapping",
+    });
+    if (result.result.status !== "aborted") return;
+    expect(
+      JSON.parse(await readFile(result.result.metricsFilePath, "utf-8")),
+    ).toHaveProperty("scores");
+    expect(workflowOutputSchema.safeParse(result.result).success).toBe(true);
   });
 });

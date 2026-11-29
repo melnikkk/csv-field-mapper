@@ -10,6 +10,10 @@ import { templateColumnsSchema } from "../../shared/schemas/templateSchema";
 import { reviseFixes } from "./reviseFixes";
 import { cleanupIntermediateFiles } from "../../shared/utils/cleanupIntermediateFiles";
 import { applyColumnMappingStep } from "../apply-column-mapping-step";
+import {
+  abortedOutput,
+  failedOutput,
+} from "../../shared/utils/workflowOutputs";
 
 export const approveCellValuesFixesStep = createStep({
   id: "approve-cell-values-fixes-step",
@@ -25,8 +29,6 @@ export const approveCellValuesFixesStep = createStep({
     autoFixed: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
     validatedFileKey: z.string(),
-    outputFileKey: z.string().optional(),
-    reason: z.string().optional(),
   }),
   stateSchema: workflowStateSchema,
   suspendSchema: z.object({
@@ -80,7 +82,7 @@ export const approveCellValuesFixesStep = createStep({
     const settled = settleHumanWait(state);
 
     if (action === "abort") {
-      await recordMetrics({
+      const metricsFileKey = await recordMetrics({
         autoFixed,
         ...settled,
         runMetrics: {
@@ -96,10 +98,13 @@ export const approveCellValuesFixesStep = createStep({
         getStepResult(applyColumnMappingStep)?.mappedFileKey,
       ]);
 
-      return bail({
-        outputFileKey: undefined,
-        reason: "User aborted cell value fixes",
-      });
+      return bail(
+        abortedOutput({
+          reason: "User aborted cell value fixes",
+          metricsFileKey,
+          stage: "cell-fixes",
+        }),
+      );
     }
 
     let approvedFixes = proposedFixes;
@@ -112,7 +117,7 @@ export const approveCellValuesFixesStep = createStep({
       });
 
       if (!revision.ok) {
-        await recordMetrics({
+        const metricsFileKey = await recordMetrics({
           autoFixed,
           ...settled,
           runMetrics: {
@@ -128,9 +133,13 @@ export const approveCellValuesFixesStep = createStep({
           getStepResult(applyColumnMappingStep)?.mappedFileKey,
         ]);
 
-        return bail({
-          reason: `Invalid cell value fixes revision: ${revision.errors.join("; ")}`,
-        });
+        return bail(
+          failedOutput({
+            reason: `Invalid cell value fixes revision: ${revision.errors.join("; ")}`,
+            metricsFileKey,
+            stage: "approve-cell-values-fixes",
+          }),
+        );
       }
 
       approvedFixes = revision.fixes;

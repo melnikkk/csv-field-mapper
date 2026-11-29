@@ -2,6 +2,7 @@ import { readFile } from "fs/promises";
 import { resolve } from "path";
 import { mastra } from "../src/mastra";
 import { templateSchema } from "../src/mastra/workflow/shared/schemas/templateSchema";
+import type { WorkflowOutput } from "../src/mastra/workflow/shared/schemas/workflowOutputSchema";
 import type { WorkflowInputData } from "../src/mastra/workflow/shared/schemas/workflowInputSchema";
 
 const SAMPLE_FILE_KEY = "products.csv";
@@ -14,6 +15,33 @@ const MAX_RESUMES = 5;
 const print = (label: string, value: unknown): void => {
   console.log(`\n=== ${label} ===`);
   console.log(JSON.stringify(value, null, 2));
+};
+
+const printOutput = (output: WorkflowOutput): void => {
+  switch (output.status) {
+    case "completed":
+      print("Completed", {
+        outputFilePath: output.outputFilePath,
+        metricsFilePath: output.metricsFilePath,
+        autoFixed: output.autoFixed.length,
+        appliedFixes: output.appliedFixes.length,
+      });
+      break;
+    case "aborted":
+      print(`Aborted at ${output.abortedAt}`, {
+        reason: output.reason,
+        metricsFilePath: output.metricsFilePath,
+      });
+      process.exitCode = 1;
+      break;
+    case "failed":
+      print(`Failed at ${output.failedAt}`, {
+        reason: output.reason,
+        metricsFilePath: output.metricsFilePath,
+      });
+      process.exitCode = 1;
+      break;
+  }
 };
 
 const main = async (): Promise<void> => {
@@ -45,14 +73,13 @@ const main = async (): Promise<void> => {
     });
   }
 
-  print(
-    `Final status: ${result.status}`,
-    result.status === "success" ? result.result : result,
-  );
-
   if (result.status !== "success") {
+    print(`Run ended with status: ${result.status}`, result);
     process.exitCode = 1;
+    return;
   }
+
+  printOutput(result.result);
 };
 
 await main();
