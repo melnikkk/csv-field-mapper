@@ -11,6 +11,7 @@ import {
   generateTextWithRetry,
   getErrorMessage,
 } from "../../shared/utils/generateTextWithRetry";
+import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 import { runValidators } from "../validate-cell-values-step/utils";
 import { CELL_FIX_BATCH_SIZE, getCellFixMaxCells } from "./constants";
@@ -34,7 +35,11 @@ export const proposeCellValuesFixesStep = createStep({
     validatedFileKey: z.string(),
   }),
   stateSchema: workflowStateSchema,
-  execute: async ({ inputData, state, setState }) => {
+  execute: async ({ inputData, state, setState, mastra, runId }) => {
+    const log = getStepLogger(mastra, {
+      step: "propose-cell-values-fixes",
+      runId,
+    });
     const {
       needsReview,
       autoFixed,
@@ -44,6 +49,8 @@ export const proposeCellValuesFixesStep = createStep({
     } = inputData;
 
     if (needsReview.length === 0) {
+      log.info("No cell fixes needed, LLM skipped", { llmCalled: false });
+
       await setState({
         ...state,
         runMetrics: {
@@ -68,7 +75,16 @@ export const proposeCellValuesFixesStep = createStep({
     const columnByTitle = new Map(
       templateColumns.map((col) => [col.title, col]),
     );
-    const cellsForLlm = needsReview.slice(0, getCellFixMaxCells());
+    const maxCells = getCellFixMaxCells();
+    const cellsForLlm = needsReview.slice(0, maxCells);
+
+    if (needsReview.length > cellsForLlm.length) {
+      log.warn("Cell fix cap hit, remaining cells left for manual review", {
+        needsReviewCount: needsReview.length,
+        maxCells,
+        cellsSent: cellsForLlm.length,
+      });
+    }
     const fixMap = new Map<string, string>();
     let inputTokens = 0;
     let outputTokens = 0;
@@ -82,16 +98,23 @@ export const proposeCellValuesFixesStep = createStep({
       let suggestions: z.infer<typeof llmCellFixSuggestionSchema>;
       let usage: { inputTokens?: number; outputTokens?: number } | undefined;
       try {
-        const result = await generateTextWithRetry({
-          model: getModel(),
-          output: Output.object({ schema: llmCellFixSuggestionSchema }),
-          prompt: buildCellValuesFixesPrompt(batch, templateColumns),
-        });
+        const result = await generateTextWithRetry(
+          {
+            model: getModel(),
+            output: Output.object({ schema: llmCellFixSuggestionSchema }),
+            prompt: buildCellValuesFixesPrompt(batch, templateColumns),
+          },
+          { logger: log },
+        );
         suggestions = result.output;
         usage = result.usage;
       } catch (error) {
         durationMs += performance.now() - t0;
         llmErrors.push(getErrorMessage(error));
+        log.error("Cell fix batch failed", {
+          batchIndex: i / CELL_FIX_BATCH_SIZE,
+          batchSize: batch.length,
+        });
         continue;
       }
       durationMs += performance.now() - t0;
@@ -107,6 +130,15 @@ export const proposeCellValuesFixesStep = createStep({
         }
       }
     }
+
+    const keptCount = fixMap.size;
+    log.info("Cell fix proposals ready", {
+      batchCount: Math.ceil(cellsForLlm.length / CELL_FIX_BATCH_SIZE),
+      failedBatchCount: llmErrors.length,
+      cellsSent: cellsForLlm.length,
+      proposalsKept: keptCount,
+      proposalsDropped: cellsForLlm.length - keptCount,
+    });
 
     const proposedFixes = needsReview.map((cell) => {
       const proposedValue = fixMap.get(cellKey(cell));
