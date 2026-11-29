@@ -76,7 +76,11 @@ const state = {
 };
 
 const execute = (inputData: typeof baseInput) =>
-  (generateMetricsReportStep as any).execute({ inputData, state });
+  (generateMetricsReportStep as any).execute({
+    inputData,
+    state,
+    runId: "run-1",
+  });
 
 describe("generateMetricsReportStep", () => {
   beforeEach(() => {
@@ -89,7 +93,7 @@ describe("generateMetricsReportStep", () => {
     const [metricsArg, pathArg] = mockWriteMetricsReport.mock.calls[0];
     expect(pathArg).toBe(baseInput.outputFilePath);
     expect(metricsArg.implementation).toBe("workflow");
-    expect(metricsArg).toHaveProperty("runId");
+    expect(metricsArg.runId).toBe("run-1");
     expect(metricsArg).toHaveProperty("accuracy");
     expect(metricsArg).toHaveProperty("efficiency");
     expect(metricsArg).toHaveProperty("hitl");
