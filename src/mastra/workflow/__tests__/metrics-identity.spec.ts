@@ -12,7 +12,7 @@ mock.module("ai", () => ({
   generateText: mockGenerateText,
   Output: { object: ({ schema }: { schema: unknown }) => schema },
 }));
-mock.module("../../models", () => ({ geminiFlash: "mock-gemini" }));
+mock.module("../../models", () => ({ getModel: () => "mock-gemini" }));
 
 import { csvFieldMapperWorkflow } from "../index";
 import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../shared/constants";
