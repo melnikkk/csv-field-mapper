@@ -1,5 +1,23 @@
 {
   "name": "csv-field-mapper",
+  "description": "Mastra workflow that maps arbitrary CSV columns to a template, validates and repairs cells with an LLM, and suspends for human approval.",
+  "keywords": [
+    "csv",
+    "data-cleaning",
+    "column-mapping",
+    "mastra",
+    "workflow",
+    "human-in-the-loop",
+    "llm",
+    "gemini",
+    "typescript",
+    "bun"
+  ],
+  "homepage": "https://github.com/melnikkk/csv-field-mapper#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/melnikkk/csv-field-mapper.git"
+  },
   "private": true,
   "license": "MIT",
   "type": "module",

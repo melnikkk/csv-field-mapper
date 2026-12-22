@@ -13,9 +13,14 @@ This is a **Mastra** project written in TypeScript. Mastra is a framework for bu
 ## Commands
 
 ```bash
-bun run dev   # Start Mastra Studio at localhost:4111 (long-running, use a separate terminal)
-bun run build # Build a production-ready server
-bun test      # Run unit tests
+bun run dev             # Start Mastra Studio at localhost:4111 (long-running, use a separate terminal)
+bun run build           # Build a production-ready server
+bun run test            # Run tests (isolated per file; no API key needed)
+bun run test:coverage   # Tests with coverage thresholds
+bun run typecheck       # tsc --noEmit
+bun run lint            # oxlint
+bun run fmt:check       # oxfmt check (bun run fmt to fix)
+bun run eval --offline  # Mapping eval without an LLM
 bun run cleanup:outputs # Delete stale intermediate CSVs (--older-than, default 7d)
 ```
 
@@ -25,7 +30,7 @@ bun run cleanup:outputs # Delete stale intermediate CSVs (--older-than, default 
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `src/mastra/index.ts`                                       | Mastra instance — registers `csvFieldMapperWorkflow`, scorers, and LibSQL storage (observability swapped to DuckDB) |
 | `src/mastra/databaseLocation.ts`                            | LibSQL URL and DuckDB path from `MASTRA_STORAGE_URL` / `MASTRA_DUCKDB_PATH`                                         |
-| `src/mastra/models.ts`                                      | Shared LLM model exports (Gemini Flash via `@ai-sdk/google`)                                                        |
+| `src/mastra/models.ts`                                      | `getModel()` factory: Gemini via `@ai-sdk/google`, id from `CSV_MAPPER_MODEL` (default `gemini-2.5-flash`)          |
 | `src/mastra/server/`                                        | Optional bearer-token auth middleware for the HTTP API (`API_TOKEN`)                                                |
 | `src/mastra/workflow/index.ts`                              | Workflow definition and step chain                                                                                  |
 | `src/mastra/workflow/steps/analyze-csv-step/`               | Parse CSV, enforce size/encoding limits, extract headers                                                            |
@@ -39,10 +44,14 @@ bun run cleanup:outputs # Delete stale intermediate CSVs (--older-than, default 
 | `src/mastra/workflow/steps/generate-metrics-report-step/`   | Build the metrics report at the end of the workflow                                                                 |
 | `src/mastra/workflow/shared/schemas/`                       | Shared Zod schemas: template, mapping, rows, validation, workflow I/O                                               |
 | `src/mastra/workflow/shared/storage/`                       | `FileStore` interface, `LocalFileStore`, input/output stores (`INPUT_DIR`, `OUTPUT_DIR`), `getProjectRoot`          |
-| `src/mastra/workflow/shared/utils/`                         | Shared helpers, e.g. `cleanupIntermediateFiles`                                                                     |
+| `src/mastra/workflow/shared/utils/`                         | Shared helpers: LLM retry, step logger, human-wait timing, bail outputs, intermediate file cleanup                  |
 | `src/mastra/metrics/`                                       | Metrics recording, report, and scorers (mapping coverage, efficiency, HITL burden)                                  |
+| `src/mastra/workflow/shared/testUtils/`                     | Scripted mock model, temp stores and workflow harness for tests                                                     |
+| `src/mastra/workflow/__tests__/`                            | Cross-step specs; end-to-end ones in `integration/` (step specs live next to each step)                             |
+| `evals/`                                                    | Labelled column-mapping datasets, scoring and committed results (`evals/results/latest.*`)                          |
+| `scripts/`                                                  | `demo.ts`, `eval.ts`, `smoke.ts`, `cleanup-outputs.ts`                                                              |
 | `outputs/`                                                  | Runtime output CSVs and metrics (gitignored, created at run time; see `OUTPUT_DIR`)                                 |
-| `samples/`                                                  | Test CSVs: well-formed, aliased, large, special chars                                                               |
+| `samples/`                                                  | Sample CSVs and `samples/templates/products.json`; also marks the project root for path resolution                  |
 
 ### Top-level files
 
