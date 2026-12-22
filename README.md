@@ -282,7 +282,7 @@ Latest committed run with `gemini-2.5-flash` ([full report](evals/results/latest
 | ------- | --------- | ------ | -------- | --------- | ------ |
 | 48      | 0         | 0      | 0        | 100%      | 100%   |
 
-**Eval-driven prompt fixes.** An earlier run scored 94.1% precision: lookalike headers such as `Phone Type`, `Company Size` and `Discount Code` were mapped to `phone`, `company` and `discount_percent`. Adding column descriptions to the prompt and a rule to judge by sample values fixed it. This is a single run on a small set; model output may vary.
+**Eval-driven prompt fixes.** Writing the harder datasets showed that column descriptions never reached the mapping prompt, so they were added. The first real run on the new datasets then scored 94.1% precision: lookalike headers such as `Phone Type`, `Company Size` and `Discount Code` were mapped to `phone`, `company` and `discount_percent`. A prompt rule to judge by sample values, not shared words, fixed it. This is a single run on a small set; model output may vary.
 
 Precision is `correct / (correct + incorrect + spurious)`, recall is `correct / (correct + incorrect + missed)`, micro-averaged over all datasets.
 
@@ -296,7 +296,7 @@ Offline mode is the floor for the deterministic part and writes to the gitignore
 ## Testing
 
 ```shell
-bun run test            # 414 tests
+bun run test            # unit, integration, golden and restart tests
 bun run test:coverage   # 99% of lines and functions
 ```
 
@@ -410,10 +410,9 @@ Crashed or abandoned runs leave intermediate CSVs behind. `bun run cleanup:outpu
 - Cells that were auto-fixed cannot be overridden during review.
 - The template is trusted input: the caller controls `maxFileSize` and the validator regexes. Files are processed in memory.
 - Storage is local and single-tenant, with no per-user isolation.
-- No trace exporter is configured, so Mastra tracing is not collected yet.
 - `API_TOKEN` cannot be combined with Studio.
 - The evaluation is small and reflects a single run; it does not cover cell-fix quality.
-- No tracing exporter is wired up.
+- No trace exporter is configured, so Mastra tracing is not collected yet.
 
 ## Project layout
 
