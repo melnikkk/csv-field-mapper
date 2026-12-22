@@ -357,7 +357,7 @@ describe("validateCellValuesStep", () => {
     });
   });
 
-  describe("fixer that would erase a value", () => {
+  describe("stripNonNumeric without a single number", () => {
     it("sends an invalid value to review and keeps a valid one", async () => {
       const inputPath = await createInputFile([
         ["Price", "Ref"],

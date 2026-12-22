@@ -8,7 +8,7 @@ import {
   cellValidationResultsSchema,
   type CellValidationResults,
 } from "../../shared/schemas/validationSchema";
-import { applyFixer, createCellValidator, isLossyFix } from "./utils";
+import { applyFixer, createCellValidator } from "./utils";
 import { CellValueValidationStatus } from "./constants";
 import { mappingResultsSchema } from "../../shared/schemas/mappingSchema";
 import { getStepLogger } from "../../shared/utils/getStepLogger";
@@ -69,12 +69,7 @@ export const validateCellValuesStep = createStep({
             ? applyFixer(originalValue, fixerStrategy)
             : originalValue;
 
-        if (
-          fixerStrategy &&
-          fixedValue !== originalValue &&
-          !isLossyFix(originalValue, fixedValue, fixerStrategy) &&
-          validate(fixedValue).length === 0
-        ) {
+        if (fixedValue !== originalValue && validate(fixedValue).length === 0) {
           outputRows[rowIndex][columnIndex] = fixedValue;
           autoFixed.push({
             rowIndex: rowIndex,
