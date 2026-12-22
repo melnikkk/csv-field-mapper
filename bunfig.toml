@@ -1,0 +1,8 @@
+[test]
+coverageSkipTestFiles = true
+coveragePathIgnorePatterns = [
+  "src/mastra/workflow/shared/testUtils/**",
+  "scripts/**",
+]
+# Bun applies these to every file, not to the total.
+coverageThreshold = { lines = 0.85, functions = 0.85 }

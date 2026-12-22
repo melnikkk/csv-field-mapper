@@ -32,6 +32,7 @@ To drive the workflow interactively, run `bun run dev` and open [http://localhos
 | `bun run eval`            | Mapping-accuracy eval (`--offline`) |
 | `bun run cleanup:outputs` | Delete stale intermediate CSVs      |
 | `bun run test`            | Unit tests (`bun test --isolate`)   |
+| `bun run test:coverage`   | Tests with coverage thresholds      |
 | `bun run lint`            | oxlint                              |
 | `bun run fmt:check`       | oxfmt check (`bun run fmt` to fix)  |
 | `bun run typecheck`       | `tsc --noEmit`                      |
