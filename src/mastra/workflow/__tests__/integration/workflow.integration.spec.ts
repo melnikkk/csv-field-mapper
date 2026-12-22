@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { readdir, readFile, writeFile } from "fs/promises";
 import { join } from "path";
 import {
+  cellFixProposal,
   createScriptedModel,
+  mappingProposal,
   type ScriptedModel,
 } from "../../shared/testUtils/scriptedModel";
 import {
@@ -47,22 +49,6 @@ const plainTemplate: Template = {
     { title: "Email", required: true },
   ],
 };
-
-const mappingProposal = (
-  mappings: Array<{
-    csvHeader: string;
-    templateColumnTitle: string | null;
-    confidence: number;
-  }>,
-): Record<string, unknown> => ({ mappings });
-
-const cellFixProposal = (
-  fixes: Array<{
-    columnTitle: string;
-    rowIndex: number;
-    proposedValue: string | null;
-  }>,
-): Record<string, unknown> => ({ fixes });
 
 describe("csvFieldMapperWorkflow integration", () => {
   let stores: TempStores;
