@@ -42,36 +42,34 @@ const runExecute = (inputData: {
   (applyCellValuesFixesStep as any).execute({ inputData });
 
 describe("applyCellValuesFixesStep", () => {
-  it("returns original file path when approvedFixes is empty", async () => {
+  it("writes a final file even when there are no fixes to apply", async () => {
+    const validatedFileKey = await writeTempCsv("Name,Age\nok,25\n");
     const result = await runExecute({
       approvedFixes: [],
       autoFixed: [],
       approvedMappings: [],
-      validatedFileKey: "some.csv",
+      validatedFileKey,
     });
-    expect(result).toEqual({
-      outputFileKey: "some.csv",
-      autoFixed: [],
-      appliedFixes: [],
-      unresolved: [],
-      approvedMappings: [],
-    });
+
+    expect(result.outputFileKey).toMatch(/^csv-mapper-final-/);
+    expect(result.appliedFixes).toEqual([]);
+    expect(await readOutput(result.outputFileKey)).toBe("Name,Age\r\nok,25");
   });
 
-  it("returns original file path when no fix has a fixedValue", async () => {
+  it("reports fixes without a value as unresolved and keeps the original", async () => {
+    const validatedFileKey = await writeTempCsv("Name,Age\nbad,25\n");
+    const unresolvedFix = makeFix({ fixedValue: undefined });
     const result = await runExecute({
-      approvedFixes: [makeFix({ fixedValue: undefined })],
+      approvedFixes: [unresolvedFix],
       autoFixed: [],
       approvedMappings: [],
-      validatedFileKey: "some.csv",
+      validatedFileKey,
     });
-    expect(result).toEqual({
-      outputFileKey: "some.csv",
-      autoFixed: [],
-      appliedFixes: [],
-      unresolved: [makeFix({ fixedValue: undefined })],
-      approvedMappings: [],
-    });
+
+    expect(result.outputFileKey).toMatch(/^csv-mapper-final-/);
+    expect(result.appliedFixes).toEqual([]);
+    expect(result.unresolved).toEqual([unresolvedFix]);
+    expect(await readOutput(result.outputFileKey)).toContain("bad,25");
   });
 
   it("writes a new CSV file with the fixed value applied", async () => {

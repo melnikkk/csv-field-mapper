@@ -33,16 +33,6 @@ export const applyCellValuesFixesStep = createStep({
       (fix) => fix.fixedValue === undefined,
     );
 
-    if (applicableFixes.length === 0) {
-      return {
-        autoFixed,
-        approvedMappings,
-        outputFileKey: validatedFileKey,
-        appliedFixes: [],
-        unresolved,
-      };
-    }
-
     const content = await outputStore.get(validatedFileKey);
     const { data } = Papa.parse<Array<string>>(content, {
       header: false,
