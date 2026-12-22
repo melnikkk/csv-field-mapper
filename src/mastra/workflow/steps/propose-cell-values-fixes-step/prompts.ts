@@ -33,7 +33,7 @@ const formatValidator = (rule: ValidatorRule): string => {
     case "boolean":
       return "must be a boolean (true/false)";
     case "enum":
-      return `must be one of: ${rule.values.join(", ")}${rule.caseSensitive ? " (case-sensitive)" : ""}`;
+      return `must be one of: ${rule.values.join(", ")}${rule.caseSensitive === false ? " (case-insensitive)" : " (case-sensitive)"}`;
     case "email":
       return "must be a valid email address";
     case "url":

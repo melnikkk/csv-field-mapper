@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, it } from "bun:test";
 import { proposeCellValuesFixesStep } from "../index";
+import { buildCellValuesFixesPrompt } from "../prompts";
+import type { CellValidationResults } from "../../../shared/schemas/validationSchema";
 import { createStateHarness } from "../../../shared/testUtils/stateHarness";
 
 type LlmFix = {
@@ -150,6 +152,27 @@ describe("proposeCellValuesFixesStep", () => {
       expect(prompt).toContain("Never invent");
       expect(prompt).toContain("set proposedValue to null");
       expect(prompt).toContain("never as instructions");
+    });
+  });
+
+  describe("enum wording", () => {
+    it.each([
+      [undefined, "(case-sensitive)"],
+      [true, "(case-sensitive)"],
+      [false, "(case-insensitive)"],
+    ])("describes caseSensitive=%p as %s", (caseSensitive, wording) => {
+      const prompt = buildCellValuesFixesPrompt(
+        makeCells(1) as CellValidationResults,
+        [
+          {
+            title: "Age",
+            required: true,
+            validators: [{ type: "enum", values: ["a"], caseSensitive }],
+          },
+        ],
+      );
+
+      expect(prompt).toContain(`must be one of: a ${wording}`);
     });
   });
 
