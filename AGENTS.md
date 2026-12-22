@@ -16,6 +16,7 @@ This is a **Mastra** project written in TypeScript. Mastra is a framework for bu
 bun run dev   # Start Mastra Studio at localhost:4111 (long-running, use a separate terminal)
 bun run build # Build a production-ready server
 bun test      # Run unit tests
+bun run cleanup:outputs # Delete stale intermediate CSVs (--older-than, default 7d)
 ```
 
 ## Project Structure

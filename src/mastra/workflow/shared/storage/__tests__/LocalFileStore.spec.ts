@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync } from "fs";
-import { lstat, mkdir, readFile, rm, symlink, writeFile } from "fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { InvalidFileKeyError, LocalFileStore } from "../LocalFileStore";
@@ -31,6 +39,26 @@ describe("LocalFileStore", () => {
     await store.delete("nested/deep/b.csv");
 
     expect(await store.exists("nested/deep/b.csv")).toBe(false);
+  });
+
+  it("lists only regular files directly under the root, filtered by prefix", async () => {
+    expect(await store.list()).toEqual(["a.csv"]);
+    expect(await store.list("a")).toEqual(["a.csv"]);
+    expect(await store.list("link")).toEqual([]);
+    expect(await new LocalFileStore(join(workDir, "none")).list()).toEqual([]);
+  });
+
+  it("reports modification time and rejects escaping keys", async () => {
+    const mtime = new Date("2020-01-02T03:04:05.000Z");
+    await store.put("dated.csv", "x");
+    await utimes(join(rootDir, "dated.csv"), mtime, mtime);
+
+    expect(await store.modifiedAt("dated.csv")).toEqual(mtime);
+    await expect(store.modifiedAt("link.csv")).rejects.toThrow(
+      InvalidFileKeyError,
+    );
+
+    await store.delete("dated.csv");
   });
 
   it("delete of a missing key is a no-op", async () => {

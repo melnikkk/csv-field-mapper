@@ -24,16 +24,17 @@ bun run demo
 
 To drive the workflow interactively, run `bun run dev` and open [http://localhost:4111](http://localhost:4111) for Mastra Studio.
 
-| Script              | Purpose                             |
-| ------------------- | ----------------------------------- |
-| `bun run dev`       | Start Mastra Studio                 |
-| `bun run build`     | Build a production server           |
-| `bun run demo`      | End-to-end run on the sample CSV    |
-| `bun run eval`      | Mapping-accuracy eval (`--offline`) |
-| `bun run test`      | Unit tests (`bun test --isolate`)   |
-| `bun run lint`      | oxlint                              |
-| `bun run fmt:check` | oxfmt check (`bun run fmt` to fix)  |
-| `bun run typecheck` | `tsc --noEmit`                      |
+| Script                    | Purpose                             |
+| ------------------------- | ----------------------------------- |
+| `bun run dev`             | Start Mastra Studio                 |
+| `bun run build`           | Build a production server           |
+| `bun run demo`            | End-to-end run on the sample CSV    |
+| `bun run eval`            | Mapping-accuracy eval (`--offline`) |
+| `bun run cleanup:outputs` | Delete stale intermediate CSVs      |
+| `bun run test`            | Unit tests (`bun test --isolate`)   |
+| `bun run lint`            | oxlint                              |
+| `bun run fmt:check`       | oxfmt check (`bun run fmt` to fix)  |
+| `bun run typecheck`       | `tsc --noEmit`                      |
 
 ## Design decisions
 
@@ -85,6 +86,8 @@ flowchart TD
 
 Output files (intermediate and final CSVs, metrics JSON) are written to the output store, the directory given by `OUTPUT_DIR` (default `outputs/` under the project root; gitignored). Steps pass output-store keys (`mappedFileKey`, `validatedFileKey`, `outputFileKey`) rather than absolute paths.
 
+Runs that crash or are abandoned leave their intermediate CSVs behind. `bun run cleanup:outputs` deletes intermediate files (`csv-mapper-<uuid>.csv` and `csv-mapper-validated-<uuid>.csv`) in `OUTPUT_DIR` whose last modification is older than `--older-than` (`s`, `m`, `h` or `d`; default `7d`), e.g. `bun run cleanup:outputs --older-than 30d`. Final CSVs and metrics JSON are never deleted. Cleanup never runs automatically: a suspended run may be resumed days later and needs these files, so pick an age longer than your longest review.
+
 ## Workflow output
 
 The workflow result is a discriminated union on `status` (`WorkflowOutput`, exported from `src/mastra/workflow/shared/schemas/workflowOutputSchema.ts`). The Mastra run status is `success` for all three variants; branch on `result.status` to tell them apart. A metrics file is written for every variant.
@@ -94,8 +97,8 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
 ```json
 {
   "status": "completed",
-  "outputFileKey": "csv-mapper-5b1f.csv",
-  "outputFilePath": "/abs/path/outputs/csv-mapper-5b1f.csv",
+  "outputFileKey": "csv-mapper-final-5b1f.csv",
+  "outputFilePath": "/abs/path/outputs/csv-mapper-final-5b1f.csv",
   "metricsFileKey": "csv-mapper-metrics-8c2d.json",
   "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json",
   "autoFixed": [],
@@ -354,6 +357,7 @@ src/mastra/
 samples/                              # Sample CSVs and samples/templates/products.json
 scripts/demo.ts                       # bun run demo
 scripts/eval.ts                       # bun run eval
+scripts/cleanup-outputs.ts            # bun run cleanup:outputs
 evals/                                # Mapping-accuracy datasets, scoring, results
 ```
 

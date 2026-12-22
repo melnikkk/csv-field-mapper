@@ -1,6 +1,7 @@
 import {
   lstat,
   mkdir,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -144,5 +145,23 @@ export class LocalFileStore implements FileStore {
 
   async size(key: string): Promise<number> {
     return (await stat(await this.requireExisting(key))).size;
+  }
+
+  async modifiedAt(key: string): Promise<Date> {
+    return (await stat(await this.requireExisting(key))).mtime;
+  }
+
+  async list(prefix = ""): Promise<string[]> {
+    try {
+      const entries = await readdir(this.rootPath, { withFileTypes: true });
+
+      return entries
+        .filter((entry) => entry.isFile() && entry.name.startsWith(prefix))
+        .map((entry) => entry.name)
+        .sort();
+    } catch (error) {
+      if (isMissing(error)) return [];
+      throw error;
+    }
   }
 }
