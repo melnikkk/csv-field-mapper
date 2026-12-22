@@ -285,21 +285,29 @@ The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `ge
 
 `fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files end the workflow with a `failed` output and a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
 
+## Databases
+
+`MASTRA_STORAGE_URL` (default `file:./mastra.db`) is the LibSQL database that holds workflow snapshots and scores. Relative `file:` paths are resolved against the project root, like `INPUT_DIR`, so `bun run demo`, `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`) share one database, and suspended runs are not lost when a build recreates `.mastra/output`. Absolute paths and `:memory:` are used as-is, and the parent directory must exist. A deployment that does not include `samples/` should set an absolute path.
+
+`MASTRA_DUCKDB_PATH` sets the DuckDB observability file, resolved the same way. Unset, it is `mastra.duckdb` in the process working directory: DuckDB lets only one process open a file, and separate defaults keep the demo runnable while Studio is open.
+
+Earlier versions created `mastra.db` in the working directory, so runs suspended under Studio are in `src/mastra/public/mastra.db`, and under `mastra start` in `.mastra/output/mastra.db`. Point `MASTRA_STORAGE_URL` at that file to resume them.
+
 ## Logging
 
 Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Metrics reports record a failed LLM call by error name only, since provider messages can echo prompt data. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
 
 ## Tech Stack
 
-| Layer              | Choice                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| Language           | TypeScript                                                                            |
-| Workflow framework | Mastra (`@mastra/core`)                                                               |
-| LLM                | Google Gemini 2.5 Flash (via AI SDK)                                                  |
-| CSV parsing        | PapaParse                                                                             |
-| Schema validation  | Zod                                                                                   |
-| Runtime            | Node.js `>=22.13.0`; Bun for scripts and tests                                        |
-| Storage            | LibSQL (`mastra.db`); observability and metrics queries via DuckDB (`@mastra/duckdb`) |
+| Layer              | Choice                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| Language           | TypeScript                                                                                           |
+| Workflow framework | Mastra (`@mastra/core`)                                                                              |
+| LLM                | Google Gemini 2.5 Flash (via AI SDK)                                                                 |
+| CSV parsing        | PapaParse                                                                                            |
+| Schema validation  | Zod                                                                                                  |
+| Runtime            | Node.js `>=22.13.0`; Bun for scripts and tests                                                       |
+| Storage            | LibSQL (`mastra.db`, see Databases); observability and metrics queries via DuckDB (`@mastra/duckdb`) |
 
 `src/mastra/index.ts` swaps DuckDB's observability store into the LibSQL storage because the LibSQL observability store does not implement metric aggregation queries.
 

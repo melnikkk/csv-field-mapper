@@ -3,6 +3,7 @@ import { PinoLogger } from "@mastra/loggers";
 import { LogLevel } from "@mastra/core/logger";
 import { LibSQLStore } from "@mastra/libsql";
 import { DuckDBStore } from "@mastra/duckdb";
+import { getDuckDbPath, getStorageUrl } from "./databaseLocation";
 import { csvFieldMapperWorkflow } from "./workflow";
 import { mappingCoverageScorer } from "./metrics/scorers/mappingCoverage";
 import { efficiencyScorer } from "./metrics/scorers/efficiency";
@@ -10,9 +11,12 @@ import { hitlBurdenScorer } from "./metrics/scorers/hitlBurden";
 
 const storage = new LibSQLStore({
   id: "csv-field-mapper",
-  url: "file:./mastra.db",
+  url: getStorageUrl(),
 });
-const duckdb = new DuckDBStore({ id: "csv-field-mapper-obs" });
+const duckdb = new DuckDBStore({
+  id: "csv-field-mapper-obs",
+  path: getDuckDbPath(),
+});
 // ObservabilityLibSQL (used by LibSQLStore) does not implement metric aggregation queries.
 // Swap in DuckDB's observability store which has full support.
 storage.stores.observability = duckdb.observability;
