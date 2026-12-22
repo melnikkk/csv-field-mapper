@@ -16,13 +16,14 @@ ENV NODE_ENV=production \
     MASTRA_HOST=0.0.0.0 \
     PORT=4111 \
     INPUT_DIR=/data/input \
-    OUTPUT_DIR=/data/output
+    OUTPUT_DIR=/data/output \
+    MASTRA_STORAGE_URL=file:/data/storage/mastra.db \
+    MASTRA_DUCKDB_PATH=/data/storage/mastra.duckdb
 # Node ignores SIGTERM as PID 1, so tini is needed for a prompt `docker stop`
 RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/.mastra/output /app
 RUN mkdir -p /data/input /data/output /data/storage && chown -R node:node /data
 VOLUME ["/data/input", "/data/output", "/data/storage"]
-# The LibSQL and DuckDB files are created in the working directory
 WORKDIR /data/storage
 USER node
 EXPOSE 4111

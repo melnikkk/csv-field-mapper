@@ -319,17 +319,18 @@ docker run -d --name csv-field-mapper \
 
 The server has no authentication configured. Keep it on a private network or behind an authenticating proxy.
 
-| Variable                       | Default in the image | Description                                                              |
-| ------------------------------ | -------------------- | ------------------------------------------------------------------------ |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | none                 | Required for the LLM steps                                               |
-| `CSV_MAPPER_MODEL`             | `gemini-2.5-flash`   | Gemini model                                                             |
-| `CELL_FIX_MAX_CELLS`           | `500`                | Most failing cells sent to the LLM per run                               |
-| `PORT`                         | `4111`               | HTTP port                                                                |
-| `MASTRA_HOST`                  | `0.0.0.0`            | Bind address (Mastra reads `MASTRA_HOST`, not `HOST`)                    |
-| `INPUT_DIR`                    | `/data/input`        | Directory that `fileKey` is resolved against                             |
-| `OUTPUT_DIR`                   | `/data/output`       | Final CSVs and metrics JSON                                              |
-| `MASTRA_STORAGE_URL`           | `file:./mastra.db`   | LibSQL database URL; relative `file:` paths resolve from `/data/storage` |
-| `LOG_LEVEL`                    | `info`               | `debug`, `info`, `warn` or `error`                                       |
+| Variable                       | Default in the image           | Description                                           |
+| ------------------------------ | ------------------------------ | ----------------------------------------------------- |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | none                           | Required for the LLM steps                            |
+| `CSV_MAPPER_MODEL`             | `gemini-2.5-flash`             | Gemini model                                          |
+| `CELL_FIX_MAX_CELLS`           | `500`                          | Most failing cells sent to the LLM per run            |
+| `PORT`                         | `4111`                         | HTTP port                                             |
+| `MASTRA_HOST`                  | `0.0.0.0`                      | Bind address (Mastra reads `MASTRA_HOST`, not `HOST`) |
+| `INPUT_DIR`                    | `/data/input`                  | Directory that `fileKey` is resolved against          |
+| `OUTPUT_DIR`                   | `/data/output`                 | Final CSVs and metrics JSON                           |
+| `MASTRA_STORAGE_URL`           | `file:/data/storage/mastra.db` | LibSQL database URL (workflow snapshots, scores)      |
+| `MASTRA_DUCKDB_PATH`           | `/data/storage/mastra.duckdb`  | DuckDB observability file                             |
+| `LOG_LEVEL`                    | `info`                         | `debug`, `info`, `warn` or `error`                    |
 
 | Volume          | Contents                                                            |
 | --------------- | ------------------------------------------------------------------- |
@@ -348,7 +349,7 @@ bun run build
 bun run start
 ```
 
-`bun run start` runs the server from `.mastra/output`, so the default database files are created there and **the next `bun run build` deletes them**, together with any suspended runs.
+`bun run start` runs the server from `.mastra/output`. The LibSQL database defaults to `mastra.db` in the project root, so suspended runs survive a rebuild. The DuckDB telemetry file defaults to the working directory (`.mastra/output`) and is recreated by each build (see Databases).
 
 ### Smoke test
 
