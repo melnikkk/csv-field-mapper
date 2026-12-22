@@ -1,154 +1,157 @@
-# CSV Mapping & Validation Workflow
+# CSV Field Mapper
 
 [![CI](https://github.com/melnikkk/csv-field-mapper/actions/workflows/ci.yml/badge.svg)](https://github.com/melnikkk/csv-field-mapper/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A Mastra workflow that accepts an arbitrary CSV, maps its columns to a known template, suspends for human confirmation when mappings are not fully confident, validates every cell, proposes AI-assisted fixes for cells that fail validation, and suspends again for human approval before writing the final output.
-
-After each run a JSON metrics report is written alongside the output CSV and three Mastra scorers (mapping coverage, efficiency, HITL burden) persist scores to the database, providing the foundation for a fair comparison with a future agent implementation.
+A [Mastra](https://mastra.ai) workflow that turns an arbitrary CSV into one that matches your template: it maps columns, validates and repairs cells with deterministic rules and an LLM, and stops for human approval where a wrong guess would corrupt data.
 
 <!-- TODO: Studio suspend/resume GIF -->
 
+## Highlights
+
+- **Two human-in-the-loop checkpoints.** The run suspends for column mapping and for cell fixes, only when there is something to decide. Resume with a typed `approve`, `revise` or `abort`.
+- **Deterministic first, LLM second.** Template titles and aliases are matched locally; only unresolved headers and failing cells reach Gemini.
+- **Conservative repairs.** The model is told never to invent a value, its proposals must pass the column's validators, and whatever cannot be fixed is reported as `unresolved` instead of being hidden.
+- **Safe number normalization.** `$1,234.56` becomes `1234.56`; `1,5`, `1.5k` and `(5)` are left for a human.
+- **Measured mapping quality.** A labelled [evaluation](#evaluation) reports precision and recall, and drove fixes to the prompt.
+- **Durable suspensions.** Snapshots are persisted and step ids are stable, so a run can be resumed after a server restart.
+- **Hardened edges.** A file store that rejects path traversal and escaping symlinks, logs without cell values, optional bearer auth.
+- **Tested without an API key.** 99% line coverage using scripted mock models, plus an HTTP smoke test against both the built server and the Docker image in CI.
+
 ## Quickstart
 
-Requires Node.js `>=22.13.0` (see `engines.node` in `package.json`) and [Bun](https://bun.sh) as the package manager and script runner.
+Requires Node.js `>=22.13.0`, [Bun](https://bun.sh) and a Google Generative AI API key.
 
 ```shell
 bun install
-cp .env.example .env
-# set GOOGLE_GENERATIVE_AI_API_KEY in .env
-
+cp .env.example .env   # set GOOGLE_GENERATIVE_AI_API_KEY
 bun run demo
 ```
 
-`bun run demo` (`scripts/demo.ts`) runs the workflow on `samples/products.csv` with `samples/templates/products.json`, prints each suspend payload, auto-approves it, and prints the final result.
+`bun run demo` processes [`samples/products.csv`](samples/products.csv) against [`samples/templates/products.json`](samples/templates/products.json), prints each suspend payload, approves it, and writes the result to `outputs/`.
 
-To drive the workflow interactively, run `bun run dev` and open [http://localhost:4111](http://localhost:4111) for Mastra Studio.
+To review runs interactively, start Mastra Studio with `bun run dev` and open [http://localhost:4111](http://localhost:4111).
 
-| Script                    | Purpose                             |
-| ------------------------- | ----------------------------------- |
-| `bun run dev`             | Start Mastra Studio                 |
-| `bun run build`           | Build a production server           |
-| `bun run demo`            | End-to-end run on the sample CSV    |
-| `bun run eval`            | Mapping-accuracy eval (`--offline`) |
-| `bun run cleanup:outputs` | Delete stale intermediate CSVs      |
-| `bun run test`            | Unit tests (`bun test --isolate`)   |
-| `bun run test:coverage`   | Tests with coverage thresholds      |
-| `bun run lint`            | oxlint                              |
-| `bun run fmt:check`       | oxfmt check (`bun run fmt` to fix)  |
-| `bun run typecheck`       | `tsc --noEmit`                      |
+For the sample file, a run turns this
 
-## Design decisions
+```csv
+Product Name,Price (retail),Item Code,Qty,Curr,Supplier Notes
+Widget A,$9.99,wgt-001,100,usd,Preferred vendor
+  Widget   B ,14.99, WGT-002 ,50,EUR,Backorder risk
+Widget C,4.99,WGT-003,200 units,gbp,
+Widget D,abc,WGT-4,10,USD,Bad price and SKU
+```
 
-**Workflow, not agent.** The execution path is deterministic: parse, map, [suspend], apply, validate, propose fixes, [suspend], write, report. The LLM is invoked at exactly two points (fuzzy column matching and cell fix suggestions), so no dynamic tool selection is needed. A workflow gives reproducible runs, typed step boundaries, and cheap, comparable metrics.
+into this (the [golden test](src/mastra/workflow/__tests__/integration/golden.integration.spec.ts) pins it with a scripted model):
 
-**Alias dictionary first, LLM fallback second.** Known synonyms resolve instantly and for free from the template's `aliasDictionary`. Only headers the dictionary cannot resolve go to Gemini Flash, which keeps token spend and nondeterminism limited to the genuinely ambiguous columns.
+```csv
+name,price,sku,quantity,currency
+Widget A,9.99,WGT-001,100,USD
+Widget B,14.99,WGT-002,50,EUR
+Widget C,4.99,WGT-003,200,GBP
+Widget D,abc,WGT-004,10,USD
+```
 
-**Human-in-the-loop at two points.** Column mapping and cell fixes are the two places where a wrong guess silently corrupts data. The workflow suspends there only when needed: the mapping step skips suspension when every mapping is fully confident, and the fixes step skips it when there is nothing to review. Both support `approve`, `revise`, and `abort`.
+`WGT-4` was proposed as `WGT-004` and approved. `abc` has no derivable price, so it is kept and listed as unresolved.
 
-## Workflow flow
+## How it works
 
 ```mermaid
 flowchart TD
     A[analyze-csv] --> B[propose-column-mapping]
     B --> C{approve-column-mapping}
-    C -- "not fully confident: suspend" --> H1([Human review])
-    H1 -- "approve / revise" --> D
-    H1 -- abort --> Z([Bail with reason])
-    C -- "fully confident" --> D[apply-column-mapping]
+    C -- "not fully confident" --> H1([suspend: human review])
+    H1 -- "approve / revise" --> D[apply-column-mapping]
+    C -- "fully confident" --> D
     D --> E[validate-cell-values]
     E --> F[propose-cell-values-fixes]
     F --> G{approve-cell-values-fixes}
-    G -- "fixes proposed: suspend" --> H2([Human review])
-    H2 -- "approve / revise" --> I
-    H2 -- abort --> Z
-    G -- "no fixes" --> I[apply-cell-values-fixes]
+    G -- "cells to review" --> H2([suspend: human review])
+    H2 -- "approve / revise" --> I[apply-cell-values-fixes]
+    G -- "nothing to review" --> I
     I --> J[generate-metrics-report]
+    J --> OK([completed])
+
+    H1 -- abort --> X([aborted])
+    H2 -- abort --> X
+    A -- "unreadable or invalid file" --> Y([failed])
+    H1 -- "invalid revision" --> Y
+    D -- "required column unmapped" --> Y
+    H2 -- "invalid revision" --> Y
 ```
 
-## Workflow steps
+The step chain is defined in [`src/mastra/workflow/index.ts`](src/mastra/workflow/index.ts).
 
-**`analyze-csv`**: Looks up `fileKey` in the input store and bails if it is not an existing file inside `INPUT_DIR` (see Workflow Input). Then reads the CSV, bails on empty files, files over `maxFileSize`, non-UTF-8 content, malformed quotes and rows with more values than the header (empty surplus fields are ignored; short rows are padded and validated as empty cells), and extracts the header row, a sample of data rows, and the total row count.
+| Step                        | What it does                                                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `analyze-csv`               | Checks the file exists in the input directory, is within `maxFileSize`, is UTF-8, has well-formed quotes, unique headers and no overflowing rows. Extracts headers and 5 rows. |
+| `propose-column-mapping`    | Matches titles and `aliasDictionary` entries case-insensitively, then asks the LLM about the rest. Suggestions below 0.4 confidence or reusing a header are dropped.           |
+| `approve-column-mapping`    | Suspends unless every mapped column has confidence 1 (alias or exact title; LLM mappings are capped at 0.99) and no required column is unmapped.                               |
+| `apply-column-mapping`      | Rewrites the CSV with template column titles. Unmapped optional columns, and CSV columns nothing maps to, are dropped.                                                         |
+| `validate-cell-values`      | Runs each column's validators and applies its `fixerStrategy`.                                                                                                                 |
+| `propose-cell-values-fixes` | Sends failing, non-blank cells to the LLM in batches of 100, at most `CELL_FIX_MAX_CELLS` per run. Proposals that are empty or break a validator are discarded.                |
+| `approve-cell-values-fixes` | Suspends if any cell still needs review.                                                                                                                                       |
+| `apply-cell-values-fixes`   | Writes the final CSV. Input files are not modified, so the step is safe to retry.                                                                                              |
+| `generate-metrics-report`   | Writes the metrics JSON, records scores and deletes the intermediate CSVs.                                                                                                     |
 
-**`propose-column-mapping`**: Alias dictionary lookup, then Gemini Flash for any headers still unresolved.
+Each LLM call has a 30 s timeout and up to two retries with exponential backoff; errors the AI SDK marks as non-retryable fail at once. A failed LLM call does not fail the run: mapping falls back to the alias matches, and the affected cells go to review without a proposal.
 
-**`approve-column-mapping`** (suspend point 1): If any mapping is not fully confident, suspends and presents the proposed mappings. Resume actions: `approve`, `revise` (supply `correctedMappings`; the workflow continues with them and does not suspend again), or `abort`.
+## Input
 
-**`apply-column-mapping`**: Aborts with a descriptive message if any `required: true` template column has no mapped CSV header. Otherwise rewrites the CSV with template-aligned headers into an intermediate file. Unmapped non-required columns are dropped.
+The workflow takes a `fileKey`, a `template`, and an optional `startedAt` ISO timestamp (defaults to now; used for duration metrics).
 
-**`validate-cell-values`**: Runs the per-cell validators of each template column; `required: true` is checked even without validators. A column's `fixerStrategy` is applied to every non-empty value, including values that already pass and columns without validators. When the result differs and is valid it is written and recorded in `autoFixed` (with empty `failedRules` for values that were already valid); remaining failures are `needs-review`. `stripNonNumeric` extracts the value's single number (`$1,234.56` to `1234.56`, `Rs.100` to `100`, `-5 kg` to `-5`) and leaves anything ambiguous untouched, so that it goes to review if invalid: no number, several numbers (`12 items (box of 6)`, `1e3`), a decimal comma (`1,5`), a magnitude suffix (`1.5k`, `2 million`), or a detached sign or brackets (`(5)`). `autoFixed` counts feed the `cellValidation` metrics only; they do not affect any score, since no human is involved.
+`fileKey` is a path relative to the input directory (`INPUT_DIR`, default `samples/`). Absolute paths, `..` traversal, symlinks that resolve outside the directory, directories and missing files produce a `failed` result.
 
-**`propose-cell-values-fixes`**: Calls Gemini Flash to suggest corrected values for `needs-review` cells. The model may only derive a value from the original (formatting, casing, typos, units, transpositions) and returns `null` when it cannot; cell values are JSON-encoded in the prompt as untrusted data. Null, empty and rule-breaking proposals are discarded, and blank cells are never sent to the model since there is nothing to derive from. With no `needs-review` cells, no LLM call is made.
-
-**`approve-cell-values-fixes`** (suspend point 2): If any cell needs review, suspends and presents `proposedFixes` (cells with a proposed value), `unresolved` (cells without one) and `autoFixed`. Resume actions: `approve` (unresolved cells keep their original value), `revise` (supply `correctedFixes` for either list; no further suspension), or `abort`.
-
-**`apply-cell-values-fixes`**: Applies approved fixes by row index and column name and writes the final CSV. Steps never delete their input files, so they are safe to retry.
-
-**`generate-metrics-report`**: Assembles `RunMetrics`, runs the three scorers, and writes `csv-mapper-metrics-<runId>.json`, then deletes the intermediate mapped and validated CSVs (the same cleanup runs when the user aborts cell value fixes).
-
-Output files (intermediate and final CSVs, metrics JSON) are written to the output store, the directory given by `OUTPUT_DIR` (default `outputs/` under the project root; gitignored). Steps pass output-store keys (`mappedFileKey`, `validatedFileKey`, `outputFileKey`) rather than absolute paths.
-
-Runs that crash or are abandoned leave their intermediate CSVs behind. `bun run cleanup:outputs` deletes intermediate files (`csv-mapper-<uuid>.csv` and `csv-mapper-validated-<uuid>.csv`) in `OUTPUT_DIR` whose last modification is older than `--older-than` (`s`, `m`, `h` or `d`; default `7d`), e.g. `bun run cleanup:outputs --older-than 30d`. Final CSVs and metrics JSON are never deleted. Cleanup never runs automatically: a suspended run may be resumed days later and needs these files, so pick an age longer than your longest review.
-
-## Workflow output
-
-The workflow result is a discriminated union on `status` (`WorkflowOutput`, exported from `src/mastra/workflow/shared/schemas/workflowOutputSchema.ts`). The Mastra run status is `success` for all three variants; branch on `result.status` to tell them apart. A metrics file is written for every variant.
-
-`completed`: the final CSV was written. `unresolved` lists cells that still fail validation and kept their original value; check it before consuming the file.
-
-```json
-{
-  "status": "completed",
-  "outputFileKey": "csv-mapper-final-5b1f.csv",
-  "outputFilePath": "/abs/path/outputs/csv-mapper-final-5b1f.csv",
-  "metricsFileKey": "csv-mapper-metrics-8c2d.json",
-  "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json",
-  "autoFixed": [],
-  "appliedFixes": [],
-  "unresolved": [],
-  "approvedMappings": []
+```ts
+interface Template {
+  maxFileSize: number; // bytes
+  columns: Array<{
+    title: string;
+    required: boolean;
+    description?: string; // also shown to the LLM
+    validators?: ValidatorRule[];
+    fixerStrategy?:
+      | "trim"
+      | "trimAndLower"
+      | "trimAndUpper"
+      | "normalizeWhitespace"
+      | "stripNonNumeric";
+  }>;
+  aliasDictionary?: Record<string, string[]>; // column title -> CSV header aliases
 }
 ```
 
-`aborted`: the user chose `abort` at a review step. `abortedAt` is `"column-mapping"` or `"cell-fixes"`.
+Validator types: `required`, `minLength`, `maxLength`, `regex`, `numeric`, `integer`, `date`, `boolean`, `enum`, `email`, `url`. See [`templateSchema.ts`](src/mastra/workflow/shared/schemas/templateSchema.ts) for their parameters.
 
-```json
-{
-  "status": "aborted",
-  "reason": "User aborted column mapping",
-  "abortedAt": "column-mapping",
-  "metricsFileKey": "csv-mapper-metrics-8c2d.json",
-  "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json"
-}
+## Human review
+
+A suspended run is resumed by step id:
+
+```ts
+const run = await workflow.createRun({ runId });
+
+await run.resume({
+  step: "approve-column-mapping-step",
+  resumeData: {
+    action: "revise",
+    correctedMappings: [
+      { templateColumnTitle: "price", csvHeader: "Price (retail)" },
+    ],
+  },
+});
 ```
 
-`failed`: a guard or validation stopped the run (missing or unreadable file, oversize, non-UTF-8, empty file, malformed quotes, rows with more values than the header, duplicate headers, invalid `revise` payload, required columns left unmapped). `failedAt` is the step: `"analyze-csv"`, `"approve-column-mapping"`, `"apply-column-mapping"` or `"approve-cell-values-fixes"`.
+Over HTTP the same body goes to `POST /api/workflows/csv-field-mapper-workflow/resume-async?runId=<runId>`.
 
-```json
-{
-  "status": "failed",
-  "reason": "Required columns not mapped: SKU",
-  "failedAt": "apply-column-mapping",
-  "metricsFileKey": "csv-mapper-metrics-8c2d.json",
-  "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json"
-}
-```
+### Column mapping: `approve-column-mapping-step`
 
-## Suspend / resume payloads
-
-Payloads below are illustrative, based on `samples/products.csv`; `template` objects are shortened to their title for readability.
-
-Suspend payload of `approve-column-mapping-step` (`mappingResults`, one entry per template column):
+Suspend payload, one entry per template column (`templateColumn` abbreviated):
 
 ```json
 {
   "mappingResults": [
     {
-      "templateColumn": { "title": "name", "required": true, "...": "..." },
-      "csvHeader": "Product Name",
-      "confidence": 1
-    },
-    {
-      "templateColumn": { "title": "price", "required": true, "...": "..." },
+      "templateColumn": { "title": "price", "required": true },
       "csvHeader": "Price (retail)",
       "confidence": 0.95
     }
@@ -156,7 +159,15 @@ Suspend payload of `approve-column-mapping-step` (`mappingResults`, one entry pe
 }
 ```
 
-Suspend payload of `approve-cell-values-fixes-step`:
+| `action`  | Extra data                                                                        | Effect                                                                                           |
+| --------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `approve` | none                                                                              | Uses the proposal. An unmapped required column then fails the run.                               |
+| `revise`  | `correctedMappings: { templateColumnTitle: string; csvHeader: string \| null }[]` | Overrides the listed columns (`null` unmaps). Unknown names or a header used twice fail the run. |
+| `abort`   | none                                                                              | Ends with `aborted`.                                                                             |
+
+### Cell fixes: `approve-cell-values-fixes-step`
+
+Suspend payload (`autoFixed` abbreviated to one entry):
 
 ```json
 {
@@ -181,18 +192,10 @@ Suspend payload of `approve-cell-values-fixes-step`:
   ],
   "autoFixed": [
     {
-      "rowIndex": 1,
-      "columnTitle": "name",
-      "originalValue": "  Widget   B ",
-      "fixedValue": "Widget B",
-      "status": "auto-fixed",
-      "failedRules": []
-    },
-    {
-      "rowIndex": 0,
+      "rowIndex": 2,
       "columnTitle": "currency",
-      "originalValue": "usd",
-      "fixedValue": "USD",
+      "originalValue": "gbp",
+      "fixedValue": "GBP",
       "status": "auto-fixed",
       "failedRules": ["Must be one of: USD, EUR, GBP"]
     }
@@ -200,114 +203,124 @@ Suspend payload of `approve-cell-values-fixes-step`:
 }
 ```
 
-Resume data (a discriminated union on `action`):
+| `action`  | Extra data                                                                        | Effect                                                                                                                              |
+| --------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `approve` | none                                                                              | Applies proposals; unresolved cells keep their original value.                                                                      |
+| `revise`  | `correctedFixes: { rowIndex: number; columnTitle: string; fixedValue: string }[]` | Sets values for cells in either list; other proposals are applied as is. A cell not under review or an invalid value fails the run. |
+| `abort`   | none                                                                              | Ends with `aborted`.                                                                                                                |
 
-```ts
-await run.resume({
-  step: "approve-column-mapping-step",
-  resumeData: { action: "approve" },
-});
+`rowIndex` is zero-based and excludes the header row.
 
-await run.resume({
-  step: "approve-cell-values-fixes-step",
-  resumeData: {
-    action: "revise",
-    correctedFixes: [
-      { rowIndex: 3, columnTitle: "Email", fixedValue: "a@b.com" },
-    ],
-  },
-});
+## Output
 
-await run.resume({
-  step: "approve-column-mapping-step",
-  resumeData: { action: "abort" },
-});
-```
+The result is a union discriminated on `status` ([`workflowOutputSchema.ts`](src/mastra/workflow/shared/schemas/workflowOutputSchema.ts)). The Mastra run status is `success` for all three, so branch on `result.status`. Each variant also carries `metricsFileKey` and `metricsFilePath`.
 
-`revise` on the mapping step takes `correctedMappings: Array<{ templateColumnTitle: string; csvHeader: string | null }>` (`null` leaves the column unmapped). Entries are applied over the proposal with confidence 1; unmentioned columns keep their proposed mapping.
-
-`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` or `unresolved` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions end the run with a `failed` output carrying a `reason`.
-
-## Template Schema
-
-The workflow is driven by a `Template` object passed as workflow input:
-
-```ts
+```jsonc
+// completed: check `unresolved` before consuming the file
 {
-  maxFileSize: number,           // bytes
-  columns: Array<{
-    title: string,
-    required: boolean,           // if true, workflow fails when no CSV header maps to this column
-    description?: string,
-    validators?: ValidatorRule[],  // required, minLength, maxLength, regex, numeric, integer, date, boolean, enum, email, url
-    fixerStrategy?: 'trim' | 'trimAndLower' | 'trimAndUpper' | 'normalizeWhitespace' | 'stripNonNumeric'
-  }>,
-  aliasDictionary?: Record<string, string[]>  // templateColumnTitle → [csv header aliases]
+  "status": "completed",
+  "outputFileKey": "csv-mapper-final-<uuid>.csv",
+  "outputFilePath": "/abs/path/outputs/csv-mapper-final-<uuid>.csv",
+  "autoFixed": [],
+  "appliedFixes": [],
+  "unresolved": [],
+  "approvedMappings": []
 }
+
+// aborted: abortedAt is "column-mapping" or "cell-fixes"
+{ "status": "aborted", "reason": "User aborted column mapping", "abortedAt": "column-mapping" }
+
+// failed
+{ "status": "failed", "reason": "Required columns not mapped: sku", "failedAt": "apply-column-mapping" }
 ```
 
-## Metrics
+| `failedAt`                  | Reasons                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `analyze-csv`               | Missing or disallowed `fileKey`, file too large, not UTF-8, empty, malformed quotes, duplicate headers, rows wider than header |
+| `approve-column-mapping`    | Invalid `revise` payload                                                                                                       |
+| `apply-column-mapping`      | Required columns not mapped                                                                                                    |
+| `approve-cell-values-fixes` | Invalid `revise` payload                                                                                                       |
 
-Each run produces a `csv-mapper-metrics-<runId>.json` file alongside the output CSV:
+## Data quality rules
 
-```json
-{
-  "runId": "…",
-  "timestamp": "…",
-  "implementation": "workflow",
-  "scores": {
-    "mappingCoverage": 0.91,
-    "efficiency": 0.78,
-    "hitlBurden": 0.83
-  },
-  "metrics": {
-    "accuracy": {
-      "columnMapping": { … },
-      "cellValidation": {
-        "totalCellsChecked": 6,
-        "autoFixed": 3,
-        "llmFixed": 1,
-        "humanFixed": 1,
-        "unresolved": 1
-      }
-    },
-    "efficiency": { "totalDurationMs": 3200, "llmCalls": { … }, … },
-    "hitl": { … }
-  }
-}
+- A column's `fixerStrategy` runs on every non-empty value, including values that already pass. A change is written only if the result is valid, and is listed in `autoFixed`.
+- `required: true` is enforced even without validators. Blank cells are never sent to the LLM, since there is nothing to derive a value from.
+- `stripNonNumeric` extracts the single number in a value: `$1,234.56` to `1234.56`, `Rs.100` to `100`, `-5 kg` to `-5`. It leaves the value untouched when that would be a guess:
+
+| Left for review       | Example                      |
+| --------------------- | ---------------------------- |
+| Several numbers       | `12 items (box of 6)`, `1e3` |
+| Decimal comma         | `1,5`                        |
+| Magnitude suffix      | `1.5k`, `2 million`          |
+| Detached sign or `()` | `(5)`                        |
+
+- The LLM may only derive a value from the original (formatting, casing, typos, units, transpositions) and returns `null` otherwise. Cell values are JSON-encoded in the prompt and declared untrusted data.
+- The LLM receives unresolved headers with up to 3 sample values each, and the failing cell values. Do not point it at data you may not send to Google.
+
+## Evaluation
+
+`bun run eval` runs the real mapping step over 12 labelled datasets in [`evals/datasets/`](evals/datasets) and scores it against the expected mapping: 48 columns that must be mapped and 5 that must stay empty.
+
+| Dataset              | What it probes                                                              |
+| -------------------- | --------------------------------------------------------------------------- |
+| `exact-titles`       | Headers equal to template titles, reordered and recased                     |
+| `alias-hits`         | Every header in the alias dictionary                                        |
+| `semantic-names`     | Names only a model can resolve (`Unit Cost` to `price`)                     |
+| `distractor-columns` | Unrelated columns that must stay unmapped                                   |
+| `missing-optional`   | An optional column with no counterpart                                      |
+| `erp-abbreviations`  | Terse ERP headers (`ITM_DESC`, `QTY_OH`)                                    |
+| `competing-columns`  | Near-duplicates (`List Price`, `Cost Price`, `Price Incl. VAT`)             |
+| `noisy-headers`      | Mojibake BOM, emoji, punctuation, irregular spacing                         |
+| `german-headers`     | German headers with purchase and selling price                              |
+| `spanish-contacts`   | A Spanish CRM export with competing phone and date columns                  |
+| `wide-shop-export`   | 27 columns, 6 relevant, several lookalikes                                  |
+| `lookalike-traps`    | `Email Opt-In`, `Phone Type`, `Discount Code` must not fill similar columns |
+
+Latest committed run with `gemini-2.5-flash` ([full report](evals/results/latest.md)):
+
+| Correct | Incorrect | Missed | Spurious | Precision | Recall |
+| ------- | --------- | ------ | -------- | --------- | ------ |
+| 48      | 0         | 0      | 0        | 100%      | 100%   |
+
+**Eval-driven prompt fixes.** Writing the harder datasets showed that column descriptions never reached the mapping prompt, so they were added. The first real run on the new datasets then scored 94.1% precision: lookalike headers such as `Phone Type`, `Company Size` and `Discount Code` were mapped to `phone`, `company` and `discount_percent`. A prompt rule to judge by sample values, not shared words, fixed it. This is a single run on a small set; model output may vary.
+
+Precision is `correct / (correct + incorrect + spurious)`, recall is `correct / (correct + incorrect + missed)`, micro-averaged over all datasets.
+
+```shell
+bun run eval            # calls Gemini, rewrites evals/results/latest.{json,md}
+bun run eval --offline  # no network: title and alias matching only
 ```
 
-`llmFixed` counts model proposals the reviewer accepted, `humanFixed` counts values the reviewer typed on `revise` that differ from the proposal, and `unresolved` counts cells left with their original value.
+Offline mode is the floor for the deterministic part and writes to the gitignored `latest-offline.{json,md}`.
 
-The same scores are also stored via Mastra's scorer infrastructure, queryable through Mastra Studio. The `src/mastra/metrics/` module is designed to be reused by the future agent implementation without modification.
+## Testing
 
-## Model
+```shell
+bun run test            # unit, integration, golden and restart tests
+bun run test:coverage   # 99% of lines and functions
+```
 
-The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `gemini-2.5-pro`) to switch models with no code change; it defaults to `gemini-2.5-flash` and is read each time a step runs. `getModel()` in `src/mastra/models.ts` is the single factory the steps call. Each LLM call has a 30 second timeout and up to two retries with backoff; API errors the AI SDK marks as non-retryable (such as an invalid key or a bad request) fail immediately.
+No test needs an API key.
 
-## Workflow Input
+| Layer                | What it covers                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| Unit                 | Each step, validators and fixers, schemas, file store, auth, metrics, eval scoring              |
+| Workflow integration | The full chain with a scripted `MockLanguageModelV3`: review decisions, LLM failure, edge cases |
+| Golden output        | `samples/products.csv` against a committed expected CSV                                         |
+| Restart              | A suspended run resumed by a freshly loaded workflow on the same database                       |
+| Server smoke         | `bun run smoke` over HTTP against the built server (with auth) and the Docker image             |
 
-`fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files end the workflow with a `failed` output and a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
-
-## Databases
-
-`MASTRA_STORAGE_URL` (default `file:./mastra.db`) is the LibSQL database that holds workflow snapshots and scores. Relative `file:` paths are resolved against the project root, like `INPUT_DIR`, so `bun run demo`, `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`) share one database, and suspended runs are not lost when a build recreates `.mastra/output`. Absolute paths and `:memory:` are used as-is, and the parent directory must exist. A deployment that does not include `samples/` should set an absolute path.
-
-`MASTRA_DUCKDB_PATH` sets the DuckDB observability file, resolved the same way. Unset, it is `mastra.duckdb` in the process working directory: DuckDB lets only one process open a file, and separate defaults keep the demo runnable while Studio is open.
-
-Earlier versions created `mastra.db` in the working directory, so runs suspended under Studio are in `src/mastra/public/mastra.db`, and under `mastra start` in `.mastra/output/mastra.db`. Point `MASTRA_STORAGE_URL` at that file to resume them.
-
-## Logging
-
-Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Metrics reports record a failed LLM call by error name only, since provider messages can echo prompt data. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
+[CI](.github/workflows/ci.yml) also runs lint, format check, type check and the offline eval, and asserts that no LLM key is present. The coverage threshold is 85% because Bun applies it to each file separately, not to the total.
 
 ## Deployment
 
-### Running in production with Docker
+### Docker
 
-The image builds the server with `mastra build` and runs `.mastra/output` with Node 22 as a non-root user (uid 1000).
+The image runs the built server on Node 22 as a non-root user, with a health check on `GET /health`.
 
 ```shell
+export API_TOKEN="$(openssl rand -hex 32)"
+
 docker build -t csv-field-mapper .
 docker run -d --name csv-field-mapper \
   -p 127.0.0.1:4111:4111 \
@@ -319,139 +332,126 @@ docker run -d --name csv-field-mapper \
   csv-field-mapper
 ```
 
-#### Authentication
+| Volume          | Contents                                                |
+| --------------- | ------------------------------------------------------- |
+| `/data/input`   | CSVs to process; can be read-only                       |
+| `/data/output`  | Final CSVs, metrics JSON and intermediate files         |
+| `/data/storage` | `mastra.db` (run snapshots, scores) and `mastra.duckdb` |
 
-The API is unauthenticated unless `API_TOKEN` is set, and the server logs a warning at startup when it is not. To enable bearer-token authentication, export a token before `docker run` (`-e API_TOKEN` passes it through; it is not baked into the image):
+A run can stay suspended for days, so `/data/output` and `/data/storage` must outlive the container. Bind mounts for them must be writable by uid 1000.
 
-```shell
-export API_TOKEN="$(openssl rand -hex 32)"
-```
-
-Every request must then send `Authorization: Bearer <token>`, and gets a `401` otherwise. `GET /health` stays public for the container health check. Mastra Studio cannot send the header on page load, so leave `API_TOKEN` unset for `bun run dev`.
-
-This is a single shared secret with no expiry, roles or rate limiting, sent in clear text over plain HTTP. Keep the server on a private network or behind a TLS-terminating proxy even with a token.
-
-The check is a `server.middleware` rather than Mastra's `server.auth`: in Mastra 1.32 the latter guards only `/api/*` and leaves `/api` and `/api/auth/*` public.
-
-| Variable                       | Default in the image           | Description                                           |
-| ------------------------------ | ------------------------------ | ----------------------------------------------------- |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | none                           | Required for the LLM steps                            |
-| `API_TOKEN`                    | none                           | Bearer token; unset disables authentication           |
-| `CSV_MAPPER_MODEL`             | `gemini-2.5-flash`             | Gemini model                                          |
-| `CELL_FIX_MAX_CELLS`           | `500`                          | Most failing cells sent to the LLM per run            |
-| `PORT`                         | `4111`                         | HTTP port                                             |
-| `MASTRA_HOST`                  | `0.0.0.0`                      | Bind address (Mastra reads `MASTRA_HOST`, not `HOST`) |
-| `INPUT_DIR`                    | `/data/input`                  | Directory that `fileKey` is resolved against          |
-| `OUTPUT_DIR`                   | `/data/output`                 | Final CSVs and metrics JSON                           |
-| `MASTRA_STORAGE_URL`           | `file:/data/storage/mastra.db` | LibSQL database URL (workflow snapshots, scores)      |
-| `MASTRA_DUCKDB_PATH`           | `/data/storage/mastra.duckdb`  | DuckDB observability file                             |
-| `LOG_LEVEL`                    | `info`                         | `debug`, `info`, `warn` or `error`                    |
-
-| Volume          | Contents                                                            |
-| --------------- | ------------------------------------------------------------------- |
-| `/data/input`   | CSVs to process; can be mounted read-only                           |
-| `/data/output`  | Results and intermediate files                                      |
-| `/data/storage` | `mastra.db` (workflow runs, scores) and `mastra.duckdb` (telemetry) |
-
-Suspended runs are persisted in the storage database, and a run can stay suspended until someone reviews it, so `/data/storage` and `/data/output` (which holds the intermediate CSVs) must both outlive the container. Bind mounts for them must be writable by uid 1000.
-
-The container health check calls `GET /health`.
-
-### Running without Docker
+### Without Docker
 
 ```shell
 bun run build
 bun run start
 ```
 
-`bun run start` runs the server from `.mastra/output`. The LibSQL database defaults to `mastra.db` in the project root, so suspended runs survive a rebuild. The DuckDB telemetry file defaults to the working directory (`.mastra/output`) and is recreated by each build (see Databases).
+### Configuration
+
+| Variable                       | Default                                                                         | Description                                |
+| ------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------ |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | none                                                                            | Required for the LLM steps                 |
+| `CSV_MAPPER_MODEL`             | `gemini-2.5-flash`                                                              | Gemini model id                            |
+| `CELL_FIX_MAX_CELLS`           | `500`                                                                           | Most failing cells sent to the LLM per run |
+| `LLM_RETRY_BACKOFF_MS`         | `500`                                                                           | Base delay between LLM retries             |
+| `INPUT_DIR`                    | `samples` (image: `/data/input`)                                                | Directory `fileKey` is resolved against    |
+| `OUTPUT_DIR`                   | `outputs` (image: `/data/output`)                                               | Where results and intermediate files go    |
+| `MASTRA_STORAGE_URL`           | `file:./mastra.db` (image: `file:/data/storage/mastra.db`)                      | LibSQL database                            |
+| `MASTRA_DUCKDB_PATH`           | `mastra.duckdb` in the working directory (image: `/data/storage/mastra.duckdb`) | DuckDB observability file                  |
+| `API_TOKEN`                    | unset                                                                           | Bearer token for the HTTP API              |
+| `LOG_LEVEL`                    | `info`                                                                          | `debug`, `info`, `warn` or `error`         |
+| `PORT`                         | `4111`                                                                          | HTTP port                                  |
+| `MASTRA_HOST`                  | unset (image: `0.0.0.0`)                                                        | Bind address                               |
+
+Relative directories and `file:` paths are resolved against the project root (the nearest ancestor of the working directory containing `samples/`), so `demo`, `dev` and `start` share the same files. Outside a checkout, use absolute paths. The DuckDB default stays relative to the working directory because only one process can open the file, which keeps the demo runnable while Studio is open.
+
+### Authentication
+
+The API is open unless `API_TOKEN` is set, and the server warns about it at startup. With a token, every request except `GET /health` needs `Authorization: Bearer <token>`. Leave it unset for `bun run dev`: Studio cannot send the header on page load.
+
+It is a single shared secret without expiry, roles or rate limiting. Keep the server on a private network or behind a TLS-terminating proxy.
+
+### Maintenance
+
+Crashed or abandoned runs leave intermediate CSVs behind. `bun run cleanup:outputs --older-than 30d` removes those older than the given age (`s`, `m`, `h`, `d`; default `7d`) and never touches final CSVs or metrics. It is manual on purpose: pick an age longer than your longest review.
 
 ### Smoke test
 
-`bun run smoke [baseUrl]` (default `http://localhost:4111`) starts a real run over the HTTP API on `samples/products-clean.csv` and expects a `completed` result. The fixture needs no LLM call and no review, so no API key is required. The server's `INPUT_DIR` must contain the fixture. If `SMOKE_API_TOKEN` or `API_TOKEN` is set, the script sends it and first checks that a request without it gets a `401`. Set `SMOKE_OUTPUT_DIR` to the server's output directory to also check that the files exist, when both run on the same machine.
+`bun run smoke [baseUrl]` runs `samples/products-clean.csv` through a live server over HTTP and expects `completed`; it needs no API key. The server's `INPUT_DIR` must contain that file. With `SMOKE_API_TOKEN` or `API_TOKEN` set it also checks that anonymous requests get `401`, and with `SMOKE_OUTPUT_DIR` that the output files exist.
 
-## Tech Stack
+## Observability
 
-| Layer              | Choice                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------- |
-| Language           | TypeScript                                                                                           |
-| Workflow framework | Mastra (`@mastra/core`)                                                                              |
-| LLM                | Google Gemini 2.5 Flash (via AI SDK)                                                                 |
-| CSV parsing        | PapaParse                                                                                            |
-| Schema validation  | Zod                                                                                                  |
-| Runtime            | Node.js `>=22.13.0`; Bun for scripts and tests                                                       |
-| Storage            | LibSQL (`mastra.db`, see Databases); observability and metrics queries via DuckDB (`@mastra/duckdb`) |
+- **Logs** are structured (Pino), one line per decision, tagged with `step` and `runId`. They carry counts, outcomes, error names and template column titles, never cell values, CSV headers, prompts or model output. Run snapshots in the database do contain data.
+- **Metrics** are written per run to `csv-mapper-metrics-<runId>.json`: mapping and cell-fix counts (`autoFixed`, `llmFixed`, `humanFixed`, `unresolved`), token usage, processing time separated from human wait, and review activity.
+- **Scores** are saved to Mastra's scores store:
 
-`src/mastra/index.ts` swaps DuckDB's observability store into the LibSQL storage because the LibSQL observability store does not implement metric aggregation queries.
+| Score             | Meaning                                                       |
+| ----------------- | ------------------------------------------------------------- |
+| `mappingCoverage` | Share of template columns that got a mapping, not correctness |
+| `efficiency`      | Token use against a budget of 10,000 per run                  |
+| `hitlBurden`      | Higher means fewer suspensions and revisions                  |
 
-The `mappingCoverage` score only measures how many template columns received a mapping, not whether the mapping is right. Correctness is measured by the offline evaluation below.
+## Design decisions
 
-## Evaluation
+- **Workflow, not agent.** The path is fixed and the LLM is used at two known points, so dynamic tool selection would add cost and nondeterminism for nothing. Typed step boundaries also make runs comparable.
+- **Alias dictionary first.** Known synonyms resolve for free and repeatably.
+- **Never invent a value.** A visible `unresolved` cell is cheaper than a plausible wrong price in a downstream system.
+- **Scores saved explicitly.** Metrics are recorded from every exit path, including aborted and failed runs that never reach the last step, so the three scorers are run there and persisted with `saveScore`. A scoring failure is logged and does not fail the run.
+- **DuckDB for the observability store.** Mastra's LibSQL observability store does not implement metric aggregation queries, so DuckDB's is swapped in. No trace exporter is configured yet (see roadmap).
+- **The LLM never auto-approves a mapping.** Its self-reported confidence is capped at 0.99, so only alias and exact-title matches (confidence 1) can skip the mapping review.
+- **Auth as server middleware.** In Mastra 1.32, `server.auth` guards `/api/*` but leaves `/api` and `/api/auth/*` public.
+- **`FileStore` interface.** Steps pass store keys, not paths, so another backend only needs a new implementation.
 
-`bun run eval` measures column-mapping correctness against labelled datasets in `evals/datasets/*.json`. Each sample holds a CSV header row, sample rows, a template (columns and optional alias dictionary) and an `expected` map from every template column title to its correct CSV header, or `null` if it must stay unmapped. Datasets are validated with a Zod schema (`evals/dataset.ts`).
+## Limitations and roadmap
 
-The twelve samples cover easy baselines and harder failure modes:
+- With `stripNonNumeric`, `1,234` is read as US thousands (`1234`), even if the source meant a decimal.
+- The delimiter of an uploaded file is auto-detected and cannot be set.
+- Cells that were auto-fixed cannot be overridden during review.
+- The template is trusted input: the caller controls `maxFileSize` and the validator regexes. Files are processed in memory.
+- Storage is local and single-tenant, with no per-user isolation.
+- `API_TOKEN` cannot be combined with Studio.
+- The evaluation is small and reflects a single run; it does not cover cell-fix quality.
+- No trace exporter is configured, so Mastra tracing is not collected yet.
 
-| Sample               | What it probes                                                                     |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `exact-titles`       | headers equal the template titles, in another order and casing                     |
-| `alias-hits`         | every header is in the alias dictionary                                            |
-| `semantic-names`     | names only an LLM can resolve (`Unit Cost` to `price`)                             |
-| `distractor-columns` | unrelated columns that must stay unmapped                                          |
-| `missing-optional`   | an optional template column with no counterpart                                    |
-| `erp-abbreviations`  | terse ERP headers (`ITM_DESC`, `QTY_OH`, `CUR_CD`)                                 |
-| `competing-columns`  | near-duplicates (`List Price`, `Cost Price`, `Price Incl. VAT`; several dates)     |
-| `noisy-headers`      | mojibake BOM, emoji, punctuation, irregular spacing                                |
-| `german-headers`     | non-English headers with purchase and selling price                                |
-| `spanish-contacts`   | a CRM domain in Spanish, with competing phone and date columns                     |
-| `wide-shop-export`   | 27 columns, six relevant, several lookalikes (`Title` vs `SEO Title`)              |
-| `lookalike-traps`    | `Email Opt-In`, `Phone Type`, `Discount Code` must not fill email, phone, discount |
-
-For each sample the real `proposeColumnMappingStep` runs and each template column is classified:
-
-| Outcome   | Meaning                                        |
-| --------- | ---------------------------------------------- |
-| correct   | mapped to the expected header                  |
-| incorrect | mapped to a header other than the expected one |
-| missed    | expected a header but left unmapped            |
-| spurious  | expected `null` but mapped to some header      |
-
-- precision = correct / (correct + incorrect + spurious)
-- recall = correct / (correct + incorrect + missed)
-
-Overall figures are micro-averaged: counts are summed across samples before the ratios are taken. A ratio with an empty denominator is reported as 100%.
-
-```shell
-bun run eval            # LLM mode: needs GOOGLE_GENERATIVE_AI_API_KEY, calls Gemini
-bun run eval --offline  # no network: alias dictionary and title matching only
-```
-
-Offline mode stubs the LLM call, so semantic samples score 0% recall; it is a floor for the deterministic part of the pipeline. LLM runs overwrite the committed `evals/results/latest.json` and [`evals/results/latest.md`](evals/results/latest.md). Offline runs write `evals/results/latest-offline.{json,md}` instead, which is gitignored, so CI and local offline runs never overwrite the committed LLM results.
-
-## Project Structure
+## Project layout
 
 ```
 src/mastra/
-├── index.ts                          # Mastra instance: workflow, storage, scorers
-├── models.ts                         # Shared LLM model definitions
-├── metrics/                          # RunMetrics schemas, record.ts, report.ts, scorers/
+├── index.ts              Mastra instance: workflow, storage, scorers, auth
+├── models.ts             Model selection
+├── databaseLocation.ts   Database paths
+├── server/               Bearer-token middleware
+├── metrics/              Run metrics, report and scorers
 └── workflow/
-    ├── index.ts                      # Workflow definition and step chain
-    ├── shared/                       # Zod schemas, FileStore (input/output stores), utils
-    └── steps/                        # One directory per step (see Workflow steps)
-samples/                              # Sample CSVs and samples/templates/products.json
-scripts/demo.ts                       # bun run demo
-scripts/eval.ts                       # bun run eval
-scripts/cleanup-outputs.ts            # bun run cleanup:outputs
-evals/                                # Mapping-accuracy datasets, scoring, results
+    ├── index.ts          Step chain
+    ├── steps/            One directory per step
+    └── shared/           Schemas, file store, utilities, test utilities
+evals/                    Datasets, scoring, committed results
+scripts/                  demo, eval, smoke, cleanup-outputs
+samples/                  Sample CSVs and template
 ```
+
+## Scripts
+
+| Script                    | Purpose                                 |
+| ------------------------- | --------------------------------------- |
+| `bun run dev`             | Start Mastra Studio                     |
+| `bun run build`           | Build the production server             |
+| `bun run start`           | Run the built server                    |
+| `bun run demo`            | End-to-end run on the sample CSV        |
+| `bun run eval`            | Mapping evaluation (`--offline`)        |
+| `bun run smoke`           | HTTP smoke test against a live server   |
+| `bun run cleanup:outputs` | Delete stale intermediate CSVs          |
+| `bun run test`            | Tests (`bun run test:coverage`)         |
+| `bun run lint`            | oxlint (`bun run lint:fix`)             |
+| `bun run fmt`             | Format with oxfmt (`bun run fmt:check`) |
+| `bun run typecheck`       | `tsc --noEmit`                          |
+
+## Tech stack
+
+TypeScript, [Mastra](https://mastra.ai/docs/workflows) (workflows, [suspend and resume](https://mastra.ai/docs/workflows/suspend-and-resume)), Google Gemini via the AI SDK, Zod, PapaParse, LibSQL, DuckDB, Pino. Bun for scripts and tests, Node.js for the server.
 
 ## License
 
-MIT. See `LICENSE`.
-
-## Learn More
-
-- [Mastra Docs — Workflows](https://mastra.ai/docs/workflows)
-- [Mastra Docs — Suspend & Resume](https://mastra.ai/docs/workflows/suspend-and-resume)
-- [Mastra Docs — Human-in-the-loop](https://mastra.ai/docs/workflows/human-in-the-loop)
+[MIT](LICENSE)
