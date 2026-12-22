@@ -8,6 +8,7 @@ import { efficiencyScorer } from "./scorers/efficiency";
 import { hitlBurdenScorer } from "./scorers/hitlBurden";
 import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../workflow/shared/constants";
 import { getStepLogger } from "../workflow/shared/utils/getStepLogger";
+import { getErrorName } from "../workflow/shared/utils/generateTextWithRetry";
 
 interface RecordMetricsInput {
   autoFixed?: CellValidationResults;
@@ -122,9 +123,6 @@ export async function recordMetrics(
 
   return metricsFileKey;
 }
-
-const getErrorName = (error: unknown): string =>
-  error instanceof Error ? error.name : typeof error;
 
 const SCORERS = [mappingCoverageScorer, efficiencyScorer, hitlBurdenScorer];
 
