@@ -99,6 +99,8 @@ describe("applyFixer > stripNonNumeric", () => {
     ["$1,234", "1234"],
     ["1,234,567 units", "1234567"],
     ["100.", "100"],
+    ["300 kg", "300"],
+    ["12 months", "12"],
   ])("extracts the only number from %p as %p", (value, expected) => {
     expect(applyFixer(value, "stripNonNumeric")).toBe(expected);
   });
@@ -126,6 +128,11 @@ describe("applyFixer > stripNonNumeric", () => {
     "- 5",
     "\u22125",
     "SKU-100",
+    "1.5k",
+    "2 million",
+    "$3M",
+    "4bn",
+    "5 m",
   ])("leaves the ambiguous value %p untouched", (value) => {
     expect(applyFixer(value, "stripNonNumeric")).toBe(value);
   });

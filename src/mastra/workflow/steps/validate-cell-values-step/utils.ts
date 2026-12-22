@@ -161,6 +161,8 @@ const WELL_FORMED_NUMBER_PATTERN =
   /^(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/;
 const LEADING_SIGN_PATTERN = /(?<![\p{L}\d])([-+])(?:\p{Sc}\s*)?$/u;
 const STRAY_SIGN_OR_BRACKET_PATTERN = /[-+−–()]/;
+const MAGNITUDE_SUFFIX_PATTERN =
+  /^\s*(?:k|m|mm|mn|b|bn|thousand|million|billion|lakh|crore)(?![\p{L}])/iu;
 
 const extractSingleNumber = (value: string): string | null => {
   const [match, ...others] = value.matchAll(NUMERIC_TOKEN_PATTERN);
@@ -178,7 +180,10 @@ const extractSingleNumber = (value: string): string | null => {
   const sign = LEADING_SIGN_PATTERN.exec(prefix);
   const rest = (sign ? prefix.slice(0, sign.index) : prefix) + suffix;
 
-  if (STRAY_SIGN_OR_BRACKET_PATTERN.test(rest)) {
+  if (
+    STRAY_SIGN_OR_BRACKET_PATTERN.test(rest) ||
+    MAGNITUDE_SUFFIX_PATTERN.test(suffix)
+  ) {
     return null;
   }
 
