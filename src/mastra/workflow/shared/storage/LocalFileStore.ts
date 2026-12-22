@@ -1,4 +1,12 @@
-import { mkdir, readFile, realpath, rm, stat, writeFile } from "fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "path";
 import type { FileStore } from "./FileStore";
 
@@ -18,6 +26,27 @@ const isInside = (root: string, target: string): boolean => {
     !isAbsolute(relativePath)
   );
 };
+
+const isMissing = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "ENOENT" || error.code === "ENOTDIR");
+
+const entryExists = async (path: string): Promise<boolean> => {
+  try {
+    await lstat(path);
+
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+};
+
+interface ResolvedKey {
+  path: string;
+  realPath: string | undefined;
+}
 
 const realpathOrUndefined = async (
   path: string,
@@ -46,19 +75,39 @@ export class LocalFileStore implements FileStore {
     return path;
   }
 
-  private async resolveExisting(key: string): Promise<string | undefined> {
-    const [realRoot, realPath] = await Promise.all([
-      realpathOrUndefined(this.rootPath),
-      realpathOrUndefined(this.pathFor(key)),
-    ]);
+  // Every operation goes through here so none can follow a symlink out of the root.
+  private async resolveKey(key: string): Promise<ResolvedKey> {
+    const path = this.pathFor(key);
+    const realRoot = await realpathOrUndefined(this.rootPath);
 
-    return realRoot && realPath && isInside(realRoot, realPath)
-      ? realPath
-      : undefined;
+    if (realRoot === undefined) {
+      return { path, realPath: undefined };
+    }
+
+    let ancestor = path;
+
+    while (ancestor !== this.rootPath && !(await entryExists(ancestor))) {
+      ancestor = dirname(ancestor);
+    }
+
+    const realAncestor = await realpathOrUndefined(ancestor);
+    const isTarget = ancestor === path;
+
+    if (
+      realAncestor === undefined ||
+      !(
+        isInside(realRoot, realAncestor) ||
+        (!isTarget && realAncestor === realRoot)
+      )
+    ) {
+      throw new InvalidFileKeyError(key);
+    }
+
+    return { path, realPath: isTarget ? realAncestor : undefined };
   }
 
   private async requireExisting(key: string): Promise<string> {
-    const realPath = await this.resolveExisting(key);
+    const { realPath } = await this.resolveKey(key);
 
     if (realPath === undefined) {
       throw new InvalidFileKeyError(key);
@@ -68,18 +117,8 @@ export class LocalFileStore implements FileStore {
   }
 
   async put(key: string, data: string): Promise<void> {
-    const path = this.pathFor(key);
+    const { path } = await this.resolveKey(key);
     await mkdir(dirname(path), { recursive: true });
-
-    const [realRoot, realParent] = await Promise.all([
-      realpath(this.rootPath),
-      realpath(dirname(path)),
-    ]);
-
-    if (realParent !== realRoot && !isInside(realRoot, realParent)) {
-      throw new InvalidFileKeyError(key);
-    }
-
     await writeFile(path, data, "utf-8");
   }
 
@@ -88,14 +127,16 @@ export class LocalFileStore implements FileStore {
   }
 
   async delete(key: string): Promise<void> {
-    await rm(this.pathFor(key), { force: true });
+    const { path, realPath } = await this.resolveKey(key);
+
+    if (realPath !== undefined) {
+      await rm(path, { force: true });
+    }
   }
 
   async exists(key: string): Promise<boolean> {
     try {
-      const realPath = await this.resolveExisting(key);
-
-      return realPath !== undefined && (await stat(realPath)).isFile();
+      return (await stat(await this.requireExisting(key))).isFile();
     } catch {
       return false;
     }

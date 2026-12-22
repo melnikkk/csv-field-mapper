@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync } from "fs";
-import { mkdir, readFile, rm, symlink, writeFile } from "fs/promises";
+import { lstat, mkdir, readFile, rm, symlink, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { InvalidFileKeyError, LocalFileStore } from "../LocalFileStore";
@@ -16,6 +16,7 @@ describe("LocalFileStore", () => {
     await writeFile(join(workDir, "secret.csv"), "secret");
     await symlink(join(workDir, "secret.csv"), join(rootDir, "link.csv"));
     await symlink(workDir, join(rootDir, "linked-dir"));
+    await symlink(join(workDir, "absent.csv"), join(rootDir, "dangling.csv"));
   });
 
   afterAll(() => rm(workDir, { recursive: true, force: true }));
@@ -68,5 +69,38 @@ describe("LocalFileStore", () => {
       InvalidFileKeyError,
     );
     expect(await readFile(join(workDir, "secret.csv"), "utf-8")).toBe("secret");
+  });
+
+  it.each([
+    ["symlinked file escaping root", "link.csv"],
+    ["path through a symlinked directory", "linked-dir/secret.csv"],
+    ["dangling symlink", "dangling.csv"],
+  ])("delete rejects a %s and leaves it in place", async (_label, key) => {
+    await expect(store.delete(key)).rejects.toThrow(InvalidFileKeyError);
+    expect(await readFile(join(workDir, "secret.csv"), "utf-8")).toBe("secret");
+    expect((await lstat(join(rootDir, key))).isFile()).toBe(key.includes("/"));
+  });
+
+  it("does not write through a dangling symlink", async () => {
+    await expect(store.put("dangling.csv", "x")).rejects.toThrow(
+      InvalidFileKeyError,
+    );
+    await expect(lstat(join(workDir, "absent.csv"))).rejects.toThrow();
+  });
+
+  it("does not create directories outside the root", async () => {
+    await expect(store.put("linked-dir/made/evil.csv", "x")).rejects.toThrow(
+      InvalidFileKeyError,
+    );
+    await expect(lstat(join(workDir, "made"))).rejects.toThrow();
+  });
+
+  it("creates a missing root on the first put", async () => {
+    const lazyStore = new LocalFileStore(join(workDir, "lazy"));
+
+    await lazyStore.delete("a.csv");
+    await lazyStore.put("a.csv", "x");
+
+    expect(await lazyStore.get("a.csv")).toBe("x");
   });
 });
