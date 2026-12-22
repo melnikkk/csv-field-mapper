@@ -57,7 +57,8 @@ describe("recordMetrics score persistence", () => {
     expect(metricsFileKey).toBeString();
     expect(saveScore).toHaveBeenCalledTimes(3);
     expect(fake.warn).toHaveBeenCalledTimes(3);
-    expect(fake.warn.mock.calls[0]?.[1]).toMatchObject({ error: "db down" });
+    expect(fake.warn.mock.calls[0]?.[1]).toMatchObject({ errorName: "Error" });
+    expect(JSON.stringify(fake.warn.mock.calls)).not.toContain("db down");
   });
 
   it("still saves the other scores when one saveScore call rejects", async () => {
@@ -89,7 +90,8 @@ describe("recordMetrics score persistence", () => {
     expect(metricsFileKey).toBeString();
     expect(fake.warn).toHaveBeenCalledTimes(1);
     expect(fake.warn.mock.calls[0]?.[1]).toMatchObject({
-      error: "no storage",
+      errorName: "Error",
     });
+    expect(JSON.stringify(fake.warn.mock.calls)).not.toContain("no storage");
   });
 });
