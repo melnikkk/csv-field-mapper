@@ -75,9 +75,9 @@ flowchart TD
 
 **`validate-cell-values`**: Runs the per-cell validators of each template column. A column's `fixerStrategy` is applied to every non-empty value, including values that already pass and columns without validators. When the result differs and is valid it is written and recorded in `autoFixed` (with empty `failedRules` for values that were already valid); remaining failures are `needs-review`. A fix that would erase a value or change the number it represents is not applied. `autoFixed` counts feed the `cellValidation` metrics only; they do not affect any score, since no human is involved.
 
-**`propose-cell-values-fixes`**: Calls Gemini Flash to suggest corrected values for `needs-review` cells. With no such cells, no LLM call is made.
+**`propose-cell-values-fixes`**: Calls Gemini Flash to suggest corrected values for `needs-review` cells. The model may only derive a value from the original (formatting, casing, typos, units, transpositions) and returns `null` when it cannot; cell values are JSON-encoded in the prompt as untrusted data. Null, empty and rule-breaking proposals are discarded. With no `needs-review` cells, no LLM call is made.
 
-**`approve-cell-values-fixes`** (suspend point 2): If fixes were proposed, suspends and presents `proposedFixes` together with `autoFixed`. Resume actions: `approve`, `revise` (supply `correctedFixes`; no further suspension), or `abort`.
+**`approve-cell-values-fixes`** (suspend point 2): If any cell needs review, suspends and presents `proposedFixes` (cells with a proposed value), `unresolved` (cells without one) and `autoFixed`. Resume actions: `approve` (unresolved cells keep their original value), `revise` (supply `correctedFixes` for either list; no further suspension), or `abort`.
 
 **`apply-cell-values-fixes`**: Applies approved fixes by row index and column name and writes the final CSV. Steps never delete their input files, so they are safe to retry.
 
@@ -89,7 +89,7 @@ Output files (intermediate and final CSVs, metrics JSON) are written to the outp
 
 The workflow result is a discriminated union on `status` (`WorkflowOutput`, exported from `src/mastra/workflow/shared/schemas/workflowOutputSchema.ts`). The Mastra run status is `success` for all three variants; branch on `result.status` to tell them apart. A metrics file is written for every variant.
 
-`completed`: the final CSV was written.
+`completed`: the final CSV was written. `unresolved` lists cells that still fail validation and kept their original value; check it before consuming the file.
 
 ```json
 {
@@ -100,6 +100,7 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
   "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json",
   "autoFixed": [],
   "appliedFixes": [],
+  "unresolved": [],
   "approvedMappings": []
 }
 ```
@@ -130,7 +131,7 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
 
 ## Suspend / resume payloads
 
-Payloads below come from `bun run demo` on `samples/products.csv`; `template` objects are shortened to their title for readability.
+Payloads below are illustrative, based on `samples/products.csv`; `template` objects are shortened to their title for readability.
 
 Suspend payload of `approve-column-mapping-step` (`mappingResults`, one entry per template column):
 
@@ -165,7 +166,24 @@ Suspend payload of `approve-cell-values-fixes-step`:
       "failedRules": ["Must look like ABC-123"]
     }
   ],
+  "unresolved": [
+    {
+      "rowIndex": 3,
+      "columnTitle": "price",
+      "originalValue": "abc",
+      "status": "needs-review",
+      "failedRules": ["Must be a number"]
+    }
+  ],
   "autoFixed": [
+    {
+      "rowIndex": 1,
+      "columnTitle": "name",
+      "originalValue": "  Widget   B ",
+      "fixedValue": "Widget B",
+      "status": "auto-fixed",
+      "failedRules": []
+    },
     {
       "rowIndex": 0,
       "columnTitle": "currency",
@@ -204,7 +222,7 @@ await run.resume({
 
 `revise` on the mapping step takes `correctedMappings: Array<{ templateColumnTitle: string; csvHeader: string | null }>` (`null` leaves the column unmapped). Entries are applied over the proposal with confidence 1; unmentioned columns keep their proposed mapping.
 
-`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions end the run with a `failed` output carrying a `reason`.
+`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` or `unresolved` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions end the run with a `failed` output carrying a `reason`.
 
 ## Template Schema
 

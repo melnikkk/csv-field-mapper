@@ -32,7 +32,7 @@ export const reviseFixes = ({
     const column = columnsByTitle.get(columnTitle);
 
     if (!proposedKeys.has(key) || !column) {
-      errors.push(`Cell not in proposed fixes: ${label}`);
+      errors.push(`Cell not awaiting review: ${label}`);
     } else if (corrected.has(key)) {
       errors.push(`Duplicate correction for ${label}`);
     } else if (column.required && fixedValue.trim() === "") {

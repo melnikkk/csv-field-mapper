@@ -14,6 +14,7 @@ export const generateMetricsReportStep = createStep({
     outputFileKey: z.string(),
     autoFixed: cellValidationResultsSchema,
     appliedFixes: cellValidationResultsSchema,
+    unresolved: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
     intermediateFileKeys: z.array(z.string().optional()),
   }),
@@ -24,6 +25,7 @@ export const generateMetricsReportStep = createStep({
       outputFileKey,
       autoFixed,
       appliedFixes,
+      unresolved,
       approvedMappings,
       intermediateFileKeys,
     } = inputData;
@@ -48,6 +50,7 @@ export const generateMetricsReportStep = createStep({
       metricsFilePath: getOutputFilePath(metricsFileKey),
       autoFixed,
       appliedFixes,
+      unresolved,
       approvedMappings,
     };
   },

@@ -123,7 +123,7 @@ export const proposeCellValuesFixesStep = createStep({
 
       for (const fix of suggestions.fixes) {
         const key = cellKey(fix);
-        if (!batchKeys.has(key) || fix.proposedValue.trim() === "") continue;
+        if (!batchKeys.has(key) || !fix.proposedValue?.trim()) continue;
         const validators = columnByTitle.get(fix.columnTitle)?.validators ?? [];
         if (runValidators(fix.proposedValue, validators).length === 0) {
           fixMap.set(key, fix.proposedValue);

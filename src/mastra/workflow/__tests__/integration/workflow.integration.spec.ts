@@ -60,7 +60,7 @@ const cellFixProposal = (
   fixes: Array<{
     columnTitle: string;
     rowIndex: number;
-    proposedValue: string;
+    proposedValue: string | null;
   }>,
 ): Record<string, unknown> => ({ fixes });
 
@@ -215,6 +215,93 @@ describe("csvFieldMapperWorkflow integration", () => {
       abortedAt: "column-mapping",
     });
     await expectOnlyMetrics(output.metricsFileKey);
+  });
+
+  describe("cell fixes without a proposal", () => {
+    const priceTemplate: Template = {
+      maxFileSize: 1_000_000,
+      columns: [
+        {
+          title: "name",
+          required: true,
+          validators: [{ type: "maxLength", max: 100 }],
+          fixerStrategy: "normalizeWhitespace",
+        },
+        {
+          title: "price",
+          required: true,
+          validators: [{ type: "numeric", min: 0 }],
+        },
+      ],
+    };
+
+    const startWithNullProposal = async () => {
+      await writeInput("items.csv", 'name,price\n"  Widget   B ",abc\n');
+      scripted = createScriptedModel([
+        cellFixProposal([
+          { columnTitle: "price", rowIndex: 0, proposedValue: null },
+        ]),
+      ]);
+      const started = await startRun({
+        fileKey: "items.csv",
+        template: priceTemplate,
+      });
+      const step = getSuspendedStep(started.result);
+      expect(step.suspendPayload).toMatchObject({
+        proposedFixes: [],
+        unresolved: [{ columnTitle: "price", originalValue: "abc" }],
+        autoFixed: [{ columnTitle: "name", fixedValue: "Widget B" }],
+      });
+
+      return { run: started.run, stepId: step.stepId };
+    };
+
+    it("keeps the original value on approve and reports it as unresolved", async () => {
+      const { run, stepId } = await startWithNullProposal();
+
+      const output = parseOutput(
+        await resumeStep(run, stepId, { action: "approve" }),
+      );
+      expect(output.status).toBe("completed");
+      if (output.status !== "completed") return;
+
+      expect(output.appliedFixes).toEqual([]);
+      expect(output.unresolved).toMatchObject([
+        { columnTitle: "price", originalValue: "abc" },
+      ]);
+      expect(await readFile(output.outputFilePath, "utf-8")).toBe(
+        "name,price\r\nWidget B,abc",
+      );
+      const report = JSON.parse(
+        await readFile(output.metricsFilePath, "utf-8"),
+      );
+      expect(report.metrics.accuracy.cellValidation).toEqual({
+        totalCellsChecked: 2,
+        autoFixed: 1,
+        llmFixed: 0,
+        unresolved: 1,
+      });
+    });
+
+    it("applies a human value supplied on revise", async () => {
+      const { run, stepId } = await startWithNullProposal();
+
+      const output = parseOutput(
+        await resumeStep(run, stepId, {
+          action: "revise",
+          correctedFixes: [
+            { rowIndex: 0, columnTitle: "price", fixedValue: "12.50" },
+          ],
+        }),
+      );
+      expect(output.status).toBe("completed");
+      if (output.status !== "completed") return;
+
+      expect(output.unresolved).toEqual([]);
+      expect(await readFile(output.outputFilePath, "utf-8")).toBe(
+        "name,price\r\nWidget B,12.50",
+      );
+    });
   });
 
   describe("with a cell-fix suspension", () => {

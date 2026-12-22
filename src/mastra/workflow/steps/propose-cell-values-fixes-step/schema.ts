@@ -5,7 +5,7 @@ export const llmCellFixSuggestionSchema = z.object({
     z.object({
       columnTitle: z.string(),
       rowIndex: z.number(),
-      proposedValue: z.string(),
+      proposedValue: z.string().nullable(),
     }),
   ),
 });

@@ -53,6 +53,7 @@ describe("applyCellValuesFixesStep", () => {
       outputFileKey: "some.csv",
       autoFixed: [],
       appliedFixes: [],
+      unresolved: [],
       approvedMappings: [],
     });
   });
@@ -68,6 +69,7 @@ describe("applyCellValuesFixesStep", () => {
       outputFileKey: "some.csv",
       autoFixed: [],
       appliedFixes: [],
+      unresolved: [makeFix({ fixedValue: undefined })],
       approvedMappings: [],
     });
   });

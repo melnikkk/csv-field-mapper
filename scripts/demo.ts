@@ -25,6 +25,7 @@ const printOutput = (output: WorkflowOutput): void => {
         metricsFilePath: output.metricsFilePath,
         autoFixed: output.autoFixed.length,
         appliedFixes: output.appliedFixes.length,
+        unresolved: output.unresolved.length,
       });
       break;
     case "aborted":
