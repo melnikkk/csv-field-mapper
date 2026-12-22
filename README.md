@@ -268,7 +268,7 @@ The same scores are also stored via Mastra's scorer infrastructure, queryable th
 
 ## Model
 
-The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `gemini-2.5-pro`) to switch models with no code change; it defaults to `gemini-2.5-flash` and is read each time a step runs. `getModel()` in `src/mastra/models.ts` is the single factory the steps call.
+The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `gemini-2.5-pro`) to switch models with no code change; it defaults to `gemini-2.5-flash` and is read each time a step runs. `getModel()` in `src/mastra/models.ts` is the single factory the steps call. Each LLM call has a 30 second timeout and up to two retries with backoff; API errors the AI SDK marks as non-retryable (such as an invalid key or a bad request) fail immediately.
 
 ## Workflow Input
 

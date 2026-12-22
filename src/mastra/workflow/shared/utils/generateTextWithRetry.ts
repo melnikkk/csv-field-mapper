@@ -1,4 +1,4 @@
-import { generateText, type Output, type ToolSet } from "ai";
+import { APICallError, generateText, type Output, type ToolSet } from "ai";
 import type { StepLogger } from "./getStepLogger";
 
 export const LLM_TIMEOUT_MS = 30_000;
@@ -48,6 +48,16 @@ export const generateTextWithRetry = async <OUTPUT extends Output.Output>(
         abortSignal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
+      if (APICallError.isInstance(error) && !error.isRetryable) {
+        logger?.error("LLM call failed with a non-retryable error", {
+          attempts: attempt + 1,
+          errorName: getErrorName(error),
+          statusCode: error.statusCode,
+        });
+
+        throw error;
+      }
+
       lastError = error;
       if (attempt < maxRetries) {
         logger?.warn("LLM call failed, retrying", {
