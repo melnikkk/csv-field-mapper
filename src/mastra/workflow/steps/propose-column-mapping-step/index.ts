@@ -20,7 +20,7 @@ import {
 } from "../../shared/schemas/mappingSchema";
 import {
   generateTextWithRetry,
-  getErrorMessage,
+  getErrorName,
 } from "../../shared/utils/generateTextWithRetry";
 import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
@@ -115,7 +115,7 @@ export const proposeColumnMappingStep = createStep({
       suggestions = result.output;
       usage = result.usage;
     } catch (error) {
-      llmError = getErrorMessage(error);
+      llmError = getErrorName(error);
     }
     const durationMs = performance.now() - t0;
 

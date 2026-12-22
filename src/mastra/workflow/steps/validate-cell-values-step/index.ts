@@ -49,7 +49,12 @@ export const validateCellValuesStep = createStep({
     for (let columnIndex = 0; columnIndex < headers.length; columnIndex++) {
       const column = templateColumnByTitle.get(headers[columnIndex]);
 
-      if (!column?.validators?.length) {
+      if (
+        !column ||
+        (!column.required &&
+          !column.validators?.length &&
+          !column.fixerStrategy)
+      ) {
         continue;
       }
 
@@ -59,27 +64,27 @@ export const validateCellValuesStep = createStep({
       for (let rowIndex = 0; rowIndex < outputRows.length; rowIndex++) {
         const originalValue = outputRows[rowIndex][columnIndex] ?? "";
         const failedRules = validate(originalValue);
+        const fixedValue =
+          fixerStrategy && originalValue !== ""
+            ? applyFixer(originalValue, fixerStrategy)
+            : originalValue;
 
-        if (failedRules.length === 0) {
+        if (fixedValue !== originalValue && validate(fixedValue).length === 0) {
+          outputRows[rowIndex][columnIndex] = fixedValue;
+          autoFixed.push({
+            rowIndex: rowIndex,
+            columnTitle: headers[columnIndex],
+            originalValue,
+            fixedValue,
+            status: CellValueValidationStatus.AUTO_FIXED,
+            failedRules,
+          });
+
           continue;
         }
 
-        if (fixerStrategy) {
-          const fixedValue = applyFixer(originalValue, fixerStrategy);
-
-          if (validate(fixedValue).length === 0) {
-            outputRows[rowIndex][columnIndex] = fixedValue;
-            autoFixed.push({
-              rowIndex: rowIndex,
-              columnTitle: headers[columnIndex],
-              originalValue,
-              fixedValue,
-              status: CellValueValidationStatus.AUTO_FIXED,
-              failedRules,
-            });
-
-            continue;
-          }
+        if (failedRules.length === 0) {
+          continue;
         }
 
         needsReview.push({

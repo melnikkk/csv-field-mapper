@@ -73,11 +73,11 @@ flowchart TD
 
 **`apply-column-mapping`**: Aborts with a descriptive message if any `required: true` template column has no mapped CSV header. Otherwise rewrites the CSV with template-aligned headers into an intermediate file. Unmapped non-required columns are dropped.
 
-**`validate-cell-values`**: Runs the per-cell validators of each template column. Cells that fail but can be fixed via `fixerStrategy` are corrected in place and recorded in `autoFixed`; remaining failures are `needs-review`.
+**`validate-cell-values`**: Runs the per-cell validators of each template column; `required: true` is checked even without validators. A column's `fixerStrategy` is applied to every non-empty value, including values that already pass and columns without validators. When the result differs and is valid it is written and recorded in `autoFixed` (with empty `failedRules` for values that were already valid); remaining failures are `needs-review`. `stripNonNumeric` extracts the value's single number (`$1,234.56` to `1234.56`, `Rs.100` to `100`, `-5 kg` to `-5`) and leaves anything ambiguous untouched, so that it goes to review if invalid: no number, several numbers (`12 items (box of 6)`, `1e3`), a decimal comma (`1,5`), a magnitude suffix (`1.5k`, `2 million`), or a detached sign or brackets (`(5)`). `autoFixed` counts feed the `cellValidation` metrics only; they do not affect any score, since no human is involved.
 
-**`propose-cell-values-fixes`**: Calls Gemini Flash to suggest corrected values for `needs-review` cells. With no such cells, no LLM call is made.
+**`propose-cell-values-fixes`**: Calls Gemini Flash to suggest corrected values for `needs-review` cells. The model may only derive a value from the original (formatting, casing, typos, units, transpositions) and returns `null` when it cannot; cell values are JSON-encoded in the prompt as untrusted data. Null, empty and rule-breaking proposals are discarded, and blank cells are never sent to the model since there is nothing to derive from. With no `needs-review` cells, no LLM call is made.
 
-**`approve-cell-values-fixes`** (suspend point 2): If fixes were proposed, suspends and presents `proposedFixes` together with `autoFixed`. Resume actions: `approve`, `revise` (supply `correctedFixes`; no further suspension), or `abort`.
+**`approve-cell-values-fixes`** (suspend point 2): If any cell needs review, suspends and presents `proposedFixes` (cells with a proposed value), `unresolved` (cells without one) and `autoFixed`. Resume actions: `approve` (unresolved cells keep their original value), `revise` (supply `correctedFixes` for either list; no further suspension), or `abort`.
 
 **`apply-cell-values-fixes`**: Applies approved fixes by row index and column name and writes the final CSV. Steps never delete their input files, so they are safe to retry.
 
@@ -89,7 +89,7 @@ Output files (intermediate and final CSVs, metrics JSON) are written to the outp
 
 The workflow result is a discriminated union on `status` (`WorkflowOutput`, exported from `src/mastra/workflow/shared/schemas/workflowOutputSchema.ts`). The Mastra run status is `success` for all three variants; branch on `result.status` to tell them apart. A metrics file is written for every variant.
 
-`completed`: the final CSV was written.
+`completed`: the final CSV was written. `unresolved` lists cells that still fail validation and kept their original value; check it before consuming the file.
 
 ```json
 {
@@ -100,6 +100,7 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
   "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json",
   "autoFixed": [],
   "appliedFixes": [],
+  "unresolved": [],
   "approvedMappings": []
 }
 ```
@@ -130,7 +131,7 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
 
 ## Suspend / resume payloads
 
-Payloads below come from `bun run demo` on `samples/products.csv`; `template` objects are shortened to their title for readability.
+Payloads below are illustrative, based on `samples/products.csv`; `template` objects are shortened to their title for readability.
 
 Suspend payload of `approve-column-mapping-step` (`mappingResults`, one entry per template column):
 
@@ -165,7 +166,24 @@ Suspend payload of `approve-cell-values-fixes-step`:
       "failedRules": ["Must look like ABC-123"]
     }
   ],
+  "unresolved": [
+    {
+      "rowIndex": 3,
+      "columnTitle": "price",
+      "originalValue": "abc",
+      "status": "needs-review",
+      "failedRules": ["Must be a number"]
+    }
+  ],
   "autoFixed": [
+    {
+      "rowIndex": 1,
+      "columnTitle": "name",
+      "originalValue": "  Widget   B ",
+      "fixedValue": "Widget B",
+      "status": "auto-fixed",
+      "failedRules": []
+    },
     {
       "rowIndex": 0,
       "columnTitle": "currency",
@@ -204,7 +222,7 @@ await run.resume({
 
 `revise` on the mapping step takes `correctedMappings: Array<{ templateColumnTitle: string; csvHeader: string | null }>` (`null` leaves the column unmapped). Entries are applied over the proposal with confidence 1; unmentioned columns keep their proposed mapping.
 
-`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions end the run with a `failed` output carrying a `reason`.
+`revise` on the fixes step takes `correctedFixes: Array<{ rowIndex, columnTitle, fixedValue }>`. Cells must appear in `proposedFixes` or `unresolved` and values must pass the column's validators; unmentioned proposals keep the LLM value. Invalid revisions end the run with a `failed` output carrying a `reason`.
 
 ## Template Schema
 
@@ -239,26 +257,37 @@ Each run produces a `csv-mapper-metrics-<runId>.json` file alongside the output 
     "hitlBurden": 0.83
   },
   "metrics": {
-    "accuracy": { "columnMapping": { … }, "cellValidation": { … } },
+    "accuracy": {
+      "columnMapping": { … },
+      "cellValidation": {
+        "totalCellsChecked": 6,
+        "autoFixed": 3,
+        "llmFixed": 1,
+        "humanFixed": 1,
+        "unresolved": 1
+      }
+    },
     "efficiency": { "totalDurationMs": 3200, "llmCalls": { … }, … },
     "hitl": { … }
   }
 }
 ```
 
+`llmFixed` counts model proposals the reviewer accepted, `humanFixed` counts values the reviewer typed on `revise` that differ from the proposal, and `unresolved` counts cells left with their original value.
+
 The same scores are also stored via Mastra's scorer infrastructure, queryable through Mastra Studio. The `src/mastra/metrics/` module is designed to be reused by the future agent implementation without modification.
 
 ## Model
 
-The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `gemini-2.5-pro`) to switch models with no code change; it defaults to `gemini-2.5-flash` and is read each time a step runs. `getModel()` in `src/mastra/models.ts` is the single factory the steps call.
+The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `gemini-2.5-pro`) to switch models with no code change; it defaults to `gemini-2.5-flash` and is read each time a step runs. `getModel()` in `src/mastra/models.ts` is the single factory the steps call. Each LLM call has a 30 second timeout and up to two retries with backoff; API errors the AI SDK marks as non-retryable (such as an invalid key or a bad request) fail immediately.
 
 ## Workflow Input
 
-`fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files end the workflow with a `failed` output and a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
+`fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files end the workflow with a `failed` output and a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
 
 ## Logging
 
-Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
+Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Metrics reports record a failed LLM call by error name only, since provider messages can echo prompt data. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
 
 ## Tech Stack
 

@@ -88,6 +88,7 @@ csvFieldMapperWorkflow
     ],
     autoFixed: inputData.autoFixed,
     appliedFixes: inputData.appliedFixes,
+    unresolved: inputData.unresolved,
     approvedMappings: inputData.approvedMappings,
   }))
   .then(generateMetricsReportStep)

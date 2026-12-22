@@ -14,6 +14,7 @@ export const completedOutputSchema = z.object({
   ...metricsFieldsShape,
   autoFixed: cellValidationResultsSchema,
   appliedFixes: cellValidationResultsSchema,
+  unresolved: cellValidationResultsSchema,
   approvedMappings: mappingResultsSchema,
 });
 

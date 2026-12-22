@@ -84,19 +84,56 @@ describe("checkRule > date", () => {
 });
 
 describe("applyFixer > stripNonNumeric", () => {
-  it("strips currency symbol from positive number", () => {
-    expect(applyFixer("$42.00", "stripNonNumeric")).toBe("42.00");
+  it.each([
+    ["$42.00", "42.00"],
+    ["-42.5", "-42.5"],
+    ["$-99.99", "-99.99"],
+    ["-$5", "-5"],
+    ["+5", "5"],
+    ["-5 kg", "-5"],
+    ["200 units", "200"],
+    ["Rs.100", "100"],
+    ["Rs. 1,234", "1234"],
+    ["$.50", ".50"],
+    ["$1,234.56", "1234.56"],
+    ["$1,234", "1234"],
+    ["1,234,567 units", "1234567"],
+    ["100.", "100"],
+    ["300 kg", "300"],
+    ["12 months", "12"],
+  ])("extracts the only number from %p as %p", (value, expected) => {
+    expect(applyFixer(value, "stripNonNumeric")).toBe(expected);
   });
 
-  it("preserves leading minus sign on negative number", () => {
-    expect(applyFixer("-42.5", "stripNonNumeric")).toBe("-42.5");
-  });
-
-  it("preserves mid-string minus sign", () => {
-    expect(applyFixer("1-2", "stripNonNumeric")).toBe("1-2");
-  });
-
-  it("strips non-numeric characters while preserving minus", () => {
-    expect(applyFixer("$-99.99", "stripNonNumeric")).toBe("-99.99");
+  it.each([
+    "abc",
+    "n/a",
+    "",
+    "12 items (box of 6)",
+    "1-2",
+    "5 - 10",
+    "1e3",
+    "0x1A",
+    "1 000",
+    "1,5",
+    "$9,99",
+    "1.234,56",
+    "0,500",
+    "1 234,56",
+    "1,2345",
+    "12,34,567",
+    "1.5.2",
+    "(5)",
+    "5-",
+    "- 5",
+    "\u22125",
+    "SKU-100",
+    "1.5k",
+    "2 million",
+    "$3M",
+    "4bn",
+    "5 m",
+  ])("leaves the ambiguous value %p untouched", (value) => {
+    expect(applyFixer(value, "stripNonNumeric")).toBe(value);
   });
 });

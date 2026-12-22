@@ -36,6 +36,7 @@ const baseInput = {
   outputFileKey: "csv-mapper-final-abc.csv",
   autoFixed: [],
   appliedFixes: [],
+  unresolved: [],
   approvedMappings: [
     {
       templateColumn: { title: "First Name", required: true },

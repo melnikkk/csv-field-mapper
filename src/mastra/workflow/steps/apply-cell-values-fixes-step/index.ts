@@ -18,6 +18,7 @@ export const applyCellValuesFixesStep = createStep({
     outputFileKey: z.string(),
     autoFixed: cellValidationResultsSchema,
     appliedFixes: cellValidationResultsSchema,
+    unresolved: cellValidationResultsSchema,
     approvedMappings: mappingResultsSchema,
   }),
   execute: async ({ inputData }) => {
@@ -28,6 +29,9 @@ export const applyCellValuesFixesStep = createStep({
     const applicableFixes = approvedFixes.filter(
       (fix) => fix.fixedValue !== undefined,
     );
+    const unresolved = approvedFixes.filter(
+      (fix) => fix.fixedValue === undefined,
+    );
 
     if (applicableFixes.length === 0) {
       return {
@@ -35,6 +39,7 @@ export const applyCellValuesFixesStep = createStep({
         approvedMappings,
         outputFileKey: validatedFileKey,
         appliedFixes: [],
+        unresolved,
       };
     }
 
@@ -67,6 +72,7 @@ export const applyCellValuesFixesStep = createStep({
       outputFileKey,
       autoFixed,
       appliedFixes: applicableFixes,
+      unresolved,
       approvedMappings,
     };
   },

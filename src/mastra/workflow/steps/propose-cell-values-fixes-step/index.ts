@@ -9,7 +9,7 @@ import { buildCellValuesFixesPrompt } from "./prompts";
 import { llmCellFixSuggestionSchema } from "./schema";
 import {
   generateTextWithRetry,
-  getErrorMessage,
+  getErrorName,
 } from "../../shared/utils/generateTextWithRetry";
 import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
@@ -76,9 +76,12 @@ export const proposeCellValuesFixesStep = createStep({
       templateColumns.map((col) => [col.title, col]),
     );
     const maxCells = getCellFixMaxCells();
-    const cellsForLlm = needsReview.slice(0, maxCells);
+    const derivableCells = needsReview.filter(
+      (cell) => cell.originalValue.trim() !== "",
+    );
+    const cellsForLlm = derivableCells.slice(0, maxCells);
 
-    if (needsReview.length > cellsForLlm.length) {
+    if (derivableCells.length > cellsForLlm.length) {
       log.warn("Cell fix cap hit, remaining cells left for manual review", {
         needsReviewCount: needsReview.length,
         maxCells,
@@ -110,7 +113,7 @@ export const proposeCellValuesFixesStep = createStep({
         usage = result.usage;
       } catch (error) {
         durationMs += performance.now() - t0;
-        llmErrors.push(getErrorMessage(error));
+        llmErrors.push(getErrorName(error));
         log.error("Cell fix batch failed", {
           batchIndex: i / CELL_FIX_BATCH_SIZE,
           batchSize: batch.length,
@@ -123,7 +126,7 @@ export const proposeCellValuesFixesStep = createStep({
 
       for (const fix of suggestions.fixes) {
         const key = cellKey(fix);
-        if (!batchKeys.has(key) || fix.proposedValue.trim() === "") continue;
+        if (!batchKeys.has(key) || !fix.proposedValue?.trim()) continue;
         const validators = columnByTitle.get(fix.columnTitle)?.validators ?? [];
         if (runValidators(fix.proposedValue, validators).length === 0) {
           fixMap.set(key, fix.proposedValue);

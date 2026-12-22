@@ -13,6 +13,7 @@ const completed = {
   ...metrics,
   autoFixed: [],
   appliedFixes: [],
+  unresolved: [],
   approvedMappings: [],
 };
 
@@ -61,6 +62,11 @@ describe("workflowOutputSchema", () => {
   it("rejects completed without output fields", () => {
     const { outputFileKey: _key, ...withoutKey } = completed;
     expect(workflowOutputSchema.safeParse(withoutKey).success).toBe(false);
+  });
+
+  it("rejects completed without the unresolved list", () => {
+    const { unresolved: _unresolved, ...withoutList } = completed;
+    expect(workflowOutputSchema.safeParse(withoutList).success).toBe(false);
   });
 
   it("rejects completed without metrics fields", () => {

@@ -38,6 +38,7 @@ export const runMetricsAccumulatorSchema = z.object({
   approveCellFixesHitl: z
     .object({
       suspended: z.boolean(),
+      humanFixedCount: z.number().optional(),
     })
     .optional(),
 });
@@ -60,6 +61,7 @@ export const runMetricsSchema = z.object({
       totalCellsChecked: z.number(),
       autoFixed: z.number(),
       llmFixed: z.number(),
+      humanFixed: z.number(),
       unresolved: z.number(),
     }),
   }),

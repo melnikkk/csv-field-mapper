@@ -120,7 +120,52 @@ describe("approveCellValuesFixesStep", () => {
         suspend,
       });
 
-      expect(suspend).toHaveBeenCalledWith({ proposedFixes: fixes, autoFixed });
+      expect(suspend).toHaveBeenCalledWith({
+        proposedFixes: fixes,
+        unresolved: [],
+        autoFixed,
+      });
+    });
+  });
+
+  describe("unresolved cells", () => {
+    const resolved = makeFix({ rowIndex: 0 });
+    const unresolved = makeFix({ rowIndex: 1, fixedValue: undefined });
+    const inputData = {
+      proposedFixes: [resolved, unresolved],
+      autoFixed: [],
+      approvedMappings: [],
+      templateColumns: [{ title: "Name", required: true }],
+      validatedFileKey: "validated.csv",
+    };
+
+    it("suspends with cells that have no proposal listed separately", async () => {
+      const suspend = mock(() => {});
+
+      await runExecute({ inputData, suspend });
+
+      expect(suspend).toHaveBeenCalledWith({
+        proposedFixes: [resolved],
+        unresolved: [unresolved],
+        autoFixed: [],
+      });
+    });
+
+    it("accepts a human value for an unresolved cell on revise", async () => {
+      const { result } = await runExecute({
+        inputData,
+        resumeData: {
+          action: "revise",
+          correctedFixes: [
+            { rowIndex: 1, columnTitle: "Name", fixedValue: "human" },
+          ],
+        },
+      });
+
+      expect(result.approvedFixes).toEqual([
+        resolved,
+        { ...unresolved, fixedValue: "human" },
+      ]);
     });
   });
 
@@ -252,6 +297,23 @@ describe("approveCellValuesFixesStep", () => {
       });
       expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
         suspended: true,
+        humanFixedCount: 1,
+      });
+    });
+
+    it("does not count a correction equal to the proposal as human-entered", async () => {
+      const { harness } = await runExecute({
+        inputData: reviseInput([makeFix({ fixedValue: "llm0" })]),
+        resumeData: {
+          action: "revise",
+          correctedFixes: [
+            { rowIndex: 0, columnTitle: "Name", fixedValue: "llm0" },
+          ],
+        },
+      });
+
+      expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
+        suspended: true,
       });
     });
 
@@ -299,12 +361,12 @@ describe("approveCellValuesFixesStep", () => {
       [
         "cell not in proposedFixes (row)",
         { rowIndex: 5, columnTitle: "Name", fixedValue: "valid" },
-        "not in proposed fixes",
+        "not awaiting review",
       ],
       [
         "cell not in proposedFixes (column)",
         { rowIndex: 0, columnTitle: "Note", fixedValue: "valid" },
-        "not in proposed fixes",
+        "not awaiting review",
       ],
       [
         "value failing validators",

@@ -42,7 +42,7 @@ const stubLlm = (): void => {
     () => ({
       generateTextWithRetry: () =>
         Promise.resolve({ output: { mappings: [] }, usage: {} }),
-      getErrorMessage: (error: unknown) => String(error),
+      getErrorName: (error: unknown) => String(error),
     }),
   );
 };

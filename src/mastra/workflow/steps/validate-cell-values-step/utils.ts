@@ -156,6 +156,40 @@ export const checkRule = (
   }
 };
 
+const NUMERIC_TOKEN_PATTERN = /(?:(?<!\p{L})\.)?\d+(?:[.,]\d+)*/gu;
+const WELL_FORMED_NUMBER_PATTERN =
+  /^(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d+)?|\.\d+)$/;
+const LEADING_SIGN_PATTERN = /(?<![\p{L}\d])([-+])(?:\p{Sc}\s*)?$/u;
+const STRAY_SIGN_OR_BRACKET_PATTERN = /[-+−–()]/;
+const MAGNITUDE_SUFFIX_PATTERN =
+  /^\s*(?:k|m|mm|mn|b|bn|thousand|million|billion|lakh|crore)(?![\p{L}])/iu;
+
+const extractSingleNumber = (value: string): string | null => {
+  const [match, ...others] = value.matchAll(NUMERIC_TOKEN_PATTERN);
+
+  if (
+    !match ||
+    others.length > 0 ||
+    !WELL_FORMED_NUMBER_PATTERN.test(match[0])
+  ) {
+    return null;
+  }
+
+  const prefix = value.slice(0, match.index);
+  const suffix = value.slice(match.index + match[0].length);
+  const sign = LEADING_SIGN_PATTERN.exec(prefix);
+  const rest = (sign ? prefix.slice(0, sign.index) : prefix) + suffix;
+
+  if (
+    STRAY_SIGN_OR_BRACKET_PATTERN.test(rest) ||
+    MAGNITUDE_SUFFIX_PATTERN.test(suffix)
+  ) {
+    return null;
+  }
+
+  return `${sign?.[1] === "-" ? "-" : ""}${match[0].replaceAll(",", "")}`;
+};
+
 export const applyFixer = (value: string, strategy: FixerStrategy): string => {
   switch (strategy) {
     case "trim":
@@ -167,7 +201,7 @@ export const applyFixer = (value: string, strategy: FixerStrategy): string => {
     case "normalizeWhitespace":
       return value.trim().replace(/\s+/g, " ");
     case "stripNonNumeric":
-      return value.replace(/[^\d.-]/g, "");
+      return extractSingleNumber(value) ?? value;
   }
 };
 

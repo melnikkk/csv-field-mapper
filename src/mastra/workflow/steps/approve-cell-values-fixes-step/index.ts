@@ -34,6 +34,7 @@ export const approveCellValuesFixesStep = createStep({
   stateSchema: workflowStateSchema,
   suspendSchema: z.object({
     proposedFixes: cellValidationResultsSchema,
+    unresolved: cellValidationResultsSchema,
     autoFixed: cellValidationResultsSchema,
   }),
   resumeSchema: resumeApproveCellValuesFixesStepSchema,
@@ -83,13 +84,21 @@ export const approveCellValuesFixesStep = createStep({
         };
       }
 
+      const withProposal = proposedFixes.filter(
+        (fix) => fix.fixedValue !== undefined,
+      );
+      const unresolved = proposedFixes.filter(
+        (fix) => fix.fixedValue === undefined,
+      );
+
       log.info("Cell fixes suspended for review", {
-        proposedCount: proposedFixes.length,
+        proposedCount: withProposal.length,
+        unresolvedCount: unresolved.length,
       });
 
       await setState(markSuspended(state));
 
-      return suspend({ proposedFixes, autoFixed });
+      return suspend({ proposedFixes: withProposal, unresolved, autoFixed });
     }
 
     const { action } = resumeData;
@@ -124,6 +133,7 @@ export const approveCellValuesFixesStep = createStep({
     }
 
     let approvedFixes = proposedFixes;
+    let humanFixedCount = 0;
 
     if (resumeData.action === "revise") {
       const revision = reviseFixes({
@@ -167,13 +177,19 @@ export const approveCellValuesFixesStep = createStep({
       });
 
       approvedFixes = revision.fixes;
+      humanFixedCount = revision.fixes.filter(
+        (fix, index) => fix.fixedValue !== proposedFixes[index].fixedValue,
+      ).length;
     }
 
     await setState({
       ...settled,
       runMetrics: {
         ...state.runMetrics,
-        approveCellFixesHitl: { suspended: true },
+        approveCellFixesHitl: {
+          suspended: true,
+          ...(humanFixedCount > 0 && { humanFixedCount }),
+        },
       },
     });
 
