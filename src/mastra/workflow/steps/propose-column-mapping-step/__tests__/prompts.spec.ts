@@ -79,4 +79,15 @@ describe("buildColumnMappingPrompt", () => {
     expect(prompt).toContain("- price (required): Retail selling price");
     expect(prompt).toEndWith("- sku");
   });
+
+  it("tells the model to judge by sample values, not shared words", () => {
+    const prompt = buildColumnMappingPrompt(
+      [{ header: "Phone Type", samples: ["Mobile"] }],
+      [{ title: "phone", required: false }],
+    );
+
+    expect(prompt).toContain(
+      "map a header only if its values are the data the template column describes",
+    );
+  });
 });
