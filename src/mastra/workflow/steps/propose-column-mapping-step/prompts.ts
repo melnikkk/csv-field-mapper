@@ -20,7 +20,10 @@ export const buildColumnMappingPrompt = (
     .join("\n");
 
   const schemaText = templateColumns
-    .map((column) => `- ${column.title}${column.required ? " (required)" : ""}`)
+    .map(
+      (column) =>
+        `- ${column.title}${column.required ? " (required)" : ""}${column.description ? `: ${column.description}` : ""}`,
+    )
     .join("\n");
 
   return [

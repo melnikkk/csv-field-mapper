@@ -66,4 +66,17 @@ describe("buildColumnMappingPrompt", () => {
 
     expect(prompt).toContain("Set templateColumnTitle to null");
   });
+
+  it("includes template column descriptions so the model can disambiguate", () => {
+    const prompt = buildColumnMappingPrompt(
+      [{ header: "col", samples: [] }],
+      [
+        { title: "price", required: true, description: "Retail selling price" },
+        { title: "sku", required: false },
+      ],
+    );
+
+    expect(prompt).toContain("- price (required): Retail selling price");
+    expect(prompt).toEndWith("- sku");
+  });
 });
