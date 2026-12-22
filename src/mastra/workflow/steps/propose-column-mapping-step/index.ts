@@ -25,6 +25,9 @@ import {
 import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
 
+// Only alias and exact-title matches are certain; any LLM mapping goes to a human.
+const LLM_MAX_CONFIDENCE = 0.99;
+
 export const proposeColumnMappingStep = createStep({
   id: "propose-column-mapping",
   inputSchema: z.object({
@@ -141,7 +144,7 @@ export const proposeColumnMappingStep = createStep({
 
       if (entry) {
         entry.csvHeader = suggestion.csvHeader;
-        entry.confidence = suggestion.confidence;
+        entry.confidence = Math.min(suggestion.confidence, LLM_MAX_CONFIDENCE);
         claimedCsvHeaders.add(suggestion.csvHeader);
       }
     }

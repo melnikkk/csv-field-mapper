@@ -145,6 +145,36 @@ describe("proposeColumnMappingStep", () => {
       expect(mockGenerateText).toHaveBeenCalledTimes(1);
     });
 
+    it("caps LLM confidence below 1 so the mapping still goes to review", async () => {
+      mockGenerateText.mockImplementation(() =>
+        Promise.resolve({
+          output: {
+            mappings: [
+              {
+                csvHeader: "fname",
+                templateColumnTitle: "First Name",
+                confidence: 1,
+              },
+            ],
+          },
+          usage: { inputTokens: 100, outputTokens: 50 },
+        }),
+      );
+
+      const result = await execute({
+        headerRow: ["fname", "last_name"],
+        sampleRows: [["Alice", "Smith"]],
+        templateColumns,
+        aliasDictionary: { "Last Name": ["last_name"] },
+      });
+
+      const firstNameEntry = result.mappingResults.find(
+        (r: { templateColumn: { title: string } }) =>
+          r.templateColumn.title === "First Name",
+      );
+      expect(firstNameEntry?.confidence).toBe(0.99);
+    });
+
     it("applies LLM suggestions for unmapped columns", async () => {
       mockGenerateText.mockImplementation(() =>
         Promise.resolve({

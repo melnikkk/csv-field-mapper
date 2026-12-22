@@ -86,7 +86,7 @@ The step chain is defined in [`src/mastra/workflow/index.ts`](src/mastra/workflo
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `analyze-csv`               | Checks the file exists in the input directory, is within `maxFileSize`, is UTF-8, has well-formed quotes, unique headers and no overflowing rows. Extracts headers and 5 rows. |
 | `propose-column-mapping`    | Matches titles and `aliasDictionary` entries case-insensitively, then asks the LLM about the rest. Suggestions below 0.4 confidence or reusing a header are dropped.           |
-| `approve-column-mapping`    | Suspends unless every mapped column has confidence 1 and no required column is unmapped.                                                                                       |
+| `approve-column-mapping`    | Suspends unless every mapped column has confidence 1 (alias or exact title; LLM mappings are capped at 0.99) and no required column is unmapped.                               |
 | `apply-column-mapping`      | Rewrites the CSV with template column titles. Unmapped optional columns, and CSV columns nothing maps to, are dropped.                                                         |
 | `validate-cell-values`      | Runs each column's validators and applies its `fixerStrategy`.                                                                                                                 |
 | `propose-cell-values-fixes` | Sends failing, non-blank cells to the LLM in batches of 100, at most `CELL_FIX_MAX_CELLS` per run. Proposals that are empty or break a validator are discarded.                |
@@ -398,18 +398,19 @@ Crashed or abandoned runs leave intermediate CSVs behind. `bun run cleanup:outpu
 - **Alias dictionary first.** Known synonyms resolve for free and repeatably.
 - **Never invent a value.** A visible `unresolved` cell is cheaper than a plausible wrong price in a downstream system.
 - **Scores saved explicitly.** Metrics are recorded from every exit path, including aborted and failed runs that never reach the last step, so the three scorers are run there and persisted with `saveScore`. A scoring failure is logged and does not fail the run.
-- **DuckDB for the observability store.** Mastra's LibSQL observability store does not implement metric aggregation queries, so DuckDB's is swapped in. No trace exporter is configured yet.
+- **DuckDB for the observability store.** Mastra's LibSQL observability store does not implement metric aggregation queries, so DuckDB's is swapped in. No trace exporter is configured yet (see roadmap).
+- **The LLM never auto-approves a mapping.** Its self-reported confidence is capped at 0.99, so only alias and exact-title matches (confidence 1) can skip the mapping review.
 - **Auth as server middleware.** In Mastra 1.32, `server.auth` guards `/api/*` but leaves `/api` and `/api/auth/*` public.
 - **`FileStore` interface.** Steps pass store keys, not paths, so another backend only needs a new implementation.
 
 ## Limitations and roadmap
 
-- The LLM's self-reported confidence gates review: a suggestion returned with confidence 1 is accepted without a human.
 - With `stripNonNumeric`, `1,234` is read as US thousands (`1234`), even if the source meant a decimal.
 - The delimiter of an uploaded file is auto-detected and cannot be set.
 - Cells that were auto-fixed cannot be overridden during review.
 - The template is trusted input: the caller controls `maxFileSize` and the validator regexes. Files are processed in memory.
 - Storage is local and single-tenant, with no per-user isolation.
+- No trace exporter is configured, so Mastra tracing is not collected yet.
 - `API_TOKEN` cannot be combined with Studio.
 - The evaluation is small and reflects a single run; it does not cover cell-fix quality.
 - No tracing exporter is wired up.
