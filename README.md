@@ -300,6 +300,61 @@ Earlier versions created `mastra.db` in the working directory, so runs suspended
 
 Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Metrics reports record a failed LLM call by error name only, since provider messages can echo prompt data. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
 
+## Deployment
+
+### Running in production with Docker
+
+The image builds the server with `mastra build` and runs `.mastra/output` with Node 22 as a non-root user (uid 1000).
+
+```shell
+docker build -t csv-field-mapper .
+docker run -d --name csv-field-mapper \
+  -p 127.0.0.1:4111:4111 \
+  -e GOOGLE_GENERATIVE_AI_API_KEY \
+  -v "$PWD/samples:/data/input:ro" \
+  -v csv-mapper-output:/data/output \
+  -v csv-mapper-storage:/data/storage \
+  csv-field-mapper
+```
+
+The server has no authentication configured. Keep it on a private network or behind an authenticating proxy.
+
+| Variable                       | Default in the image           | Description                                           |
+| ------------------------------ | ------------------------------ | ----------------------------------------------------- |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | none                           | Required for the LLM steps                            |
+| `CSV_MAPPER_MODEL`             | `gemini-2.5-flash`             | Gemini model                                          |
+| `CELL_FIX_MAX_CELLS`           | `500`                          | Most failing cells sent to the LLM per run            |
+| `PORT`                         | `4111`                         | HTTP port                                             |
+| `MASTRA_HOST`                  | `0.0.0.0`                      | Bind address (Mastra reads `MASTRA_HOST`, not `HOST`) |
+| `INPUT_DIR`                    | `/data/input`                  | Directory that `fileKey` is resolved against          |
+| `OUTPUT_DIR`                   | `/data/output`                 | Final CSVs and metrics JSON                           |
+| `MASTRA_STORAGE_URL`           | `file:/data/storage/mastra.db` | LibSQL database URL (workflow snapshots, scores)      |
+| `MASTRA_DUCKDB_PATH`           | `/data/storage/mastra.duckdb`  | DuckDB observability file                             |
+| `LOG_LEVEL`                    | `info`                         | `debug`, `info`, `warn` or `error`                    |
+
+| Volume          | Contents                                                            |
+| --------------- | ------------------------------------------------------------------- |
+| `/data/input`   | CSVs to process; can be mounted read-only                           |
+| `/data/output`  | Results and intermediate files                                      |
+| `/data/storage` | `mastra.db` (workflow runs, scores) and `mastra.duckdb` (telemetry) |
+
+Suspended runs are persisted in the storage database, and a run can stay suspended until someone reviews it, so `/data/storage` and `/data/output` (which holds the intermediate CSVs) must both outlive the container. Bind mounts for them must be writable by uid 1000.
+
+The container health check calls `GET /health`.
+
+### Running without Docker
+
+```shell
+bun run build
+bun run start
+```
+
+`bun run start` runs the server from `.mastra/output`. The LibSQL database defaults to `mastra.db` in the project root, so suspended runs survive a rebuild. The DuckDB telemetry file defaults to the working directory (`.mastra/output`) and is recreated by each build (see Databases).
+
+### Smoke test
+
+`bun run smoke [baseUrl]` (default `http://localhost:4111`) starts a real run over the HTTP API on `samples/products-clean.csv` and expects a `completed` result. The fixture needs no LLM call and no review, so no API key is required. The server's `INPUT_DIR` must contain the fixture. Set `SMOKE_OUTPUT_DIR` to the server's output directory to also check that the files exist, when both run on the same machine.
+
 ## Tech Stack
 
 | Layer              | Choice                                                                                               |

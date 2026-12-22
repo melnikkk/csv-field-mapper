@@ -10,6 +10,7 @@
     "demo": "bun run scripts/demo.ts",
     "cleanup:outputs": "bun run scripts/cleanup-outputs.ts",
     "eval": "bun run scripts/eval.ts",
+    "smoke": "bun run scripts/smoke.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
