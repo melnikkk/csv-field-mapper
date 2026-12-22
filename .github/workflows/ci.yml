@@ -23,3 +23,52 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run eval --offline
+
+  server-smoke:
+    runs-on: ubuntu-latest
+    env:
+      LEFTHOOK: "0"
+      MASTRA_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Ensure no LLM API key is present
+        run: test -z "$GOOGLE_GENERATIVE_AI_API_KEY"
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Start the server
+        run: OUTPUT_DIR="$RUNNER_TEMP/outputs" bun run start > "$RUNNER_TEMP/server.log" 2>&1 &
+      - name: Wait for health
+        run: curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://localhost:4111/health
+      - name: Smoke test
+        run: SMOKE_OUTPUT_DIR="$RUNNER_TEMP/outputs" bun run smoke
+      - name: Dump server logs
+        if: failure()
+        run: cat "$RUNNER_TEMP/server.log"
+
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      LEFTHOOK: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Ensure no LLM API key is present
+        run: test -z "$GOOGLE_GENERATIVE_AI_API_KEY"
+      - run: docker build -t csv-field-mapper:ci .
+      - name: Start the container
+        run: docker run -d --name csv-field-mapper -p 4111:4111 -v "$PWD/samples:/data/input:ro" csv-field-mapper:ci
+      - name: Smoke test
+        run: |
+          bun install --frozen-lockfile
+          bun run smoke
+      - name: Dump container logs
+        if: failure()
+        run: docker logs csv-field-mapper
