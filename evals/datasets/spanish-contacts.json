@@ -1,0 +1,78 @@
+{
+  "name": "spanish-contacts",
+  "description": "CRM contacts export in Spanish: a different domain, with competing phone and date columns.",
+  "headerRow": [
+    "Nombre",
+    "Apellidos",
+    "Correo electrónico",
+    "Teléfono fijo",
+    "Teléfono móvil",
+    "País",
+    "Fecha de nacimiento",
+    "Fecha de alta"
+  ],
+  "sampleRows": [
+    [
+      "Lucía",
+      "García Pérez",
+      "lucia@example.com",
+      "+34 915 550 101",
+      "+34 612 555 101",
+      "España",
+      "1991-07-14",
+      "2026-01-09"
+    ],
+    [
+      "Mateo",
+      "Fernández",
+      "mateo@example.com",
+      "+54 11 5550 2020",
+      "+54 9 11 5550 3030",
+      "Argentina",
+      "1985-11-02",
+      "2026-02-17"
+    ]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "first_name",
+        "required": true,
+        "description": "Given name"
+      },
+      {
+        "title": "last_name",
+        "required": true,
+        "description": "Family name"
+      },
+      {
+        "title": "email",
+        "required": true,
+        "description": "Email address"
+      },
+      {
+        "title": "phone",
+        "required": true,
+        "description": "Mobile number used for SMS notifications"
+      },
+      {
+        "title": "country",
+        "required": true,
+        "description": "Country of residence"
+      },
+      {
+        "title": "signup_date",
+        "required": true,
+        "description": "Date the contact registered"
+      }
+    ]
+  },
+  "expected": {
+    "first_name": "Nombre",
+    "last_name": "Apellidos",
+    "email": "Correo electrónico",
+    "phone": "Teléfono móvil",
+    "country": "País",
+    "signup_date": "Fecha de alta"
+  }
+}

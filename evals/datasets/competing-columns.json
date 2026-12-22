@@ -1,0 +1,63 @@
+{
+  "name": "competing-columns",
+  "description": "Several near-duplicate price and date columns, of which only one fits each template column.",
+  "headerRow": [
+    "Order No",
+    "Created Date",
+    "Ship Date",
+    "Est. Delivery Date",
+    "Cost Price",
+    "List Price",
+    "Price Incl. VAT"
+  ],
+  "sampleRows": [
+    [
+      "SO-10021",
+      "2026-03-02",
+      "2026-03-04",
+      "2026-03-09",
+      "11.20",
+      "24.00",
+      "28.80"
+    ],
+    [
+      "SO-10022",
+      "2026-03-03",
+      "2026-03-06",
+      "2026-03-11",
+      "4.75",
+      "9.50",
+      "11.40"
+    ]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "order_id",
+        "required": true,
+        "description": "Order reference number"
+      },
+      {
+        "title": "order_date",
+        "required": true,
+        "description": "Date the customer placed the order"
+      },
+      {
+        "title": "shipped_date",
+        "required": true,
+        "description": "Date the order actually left the warehouse"
+      },
+      {
+        "title": "price",
+        "required": true,
+        "description": "Retail unit price charged to customers, excluding VAT"
+      }
+    ]
+  },
+  "expected": {
+    "order_id": "Order No",
+    "order_date": "Created Date",
+    "shipped_date": "Ship Date",
+    "price": "List Price"
+  }
+}
