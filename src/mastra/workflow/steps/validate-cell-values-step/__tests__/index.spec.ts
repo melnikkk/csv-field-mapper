@@ -437,6 +437,39 @@ describe("validateCellValuesStep", () => {
     });
   });
 
+  describe("required column without validators", () => {
+    it("sends empty and blank cells to review", async () => {
+      const inputPath = await createInputFile([
+        ["Name", "Note", "Code"],
+        ["", "", "   "],
+        ["Widget", "", "A1"],
+      ]);
+      const result = await runStep({
+        mappedFileKey: inputPath,
+        templateColumns: [
+          { title: "Name", required: true },
+          { title: "Note", required: false },
+          { title: "Code", required: true, fixerStrategy: "trim" },
+        ],
+      });
+
+      expect(result.needsReview).toMatchObject([
+        {
+          rowIndex: 0,
+          columnTitle: "Name",
+          failedRules: ["Value is required"],
+        },
+        {
+          rowIndex: 0,
+          columnTitle: "Code",
+          originalValue: "   ",
+          failedRules: ["Value is required"],
+        },
+      ]);
+      expect(result.autoFixed).toEqual([]);
+    });
+  });
+
   describe("workflow state", () => {
     it("merges cell validation counts into runMetrics without dropping other state", async () => {
       const inputPath = await createInputFile([["Code"], ["abc"], ["ABC"]]);

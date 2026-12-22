@@ -49,14 +49,17 @@ export const validateCellValuesStep = createStep({
     for (let columnIndex = 0; columnIndex < headers.length; columnIndex++) {
       const column = templateColumnByTitle.get(headers[columnIndex]);
 
-      if (!column?.validators?.length && !column?.fixerStrategy) {
+      if (
+        !column ||
+        (!column.required &&
+          !column.validators?.length &&
+          !column.fixerStrategy)
+      ) {
         continue;
       }
 
       const { fixerStrategy } = column;
-      const validate = column.validators?.length
-        ? createCellValidator(column)
-        : (): Array<string> => [];
+      const validate = createCellValidator(column);
 
       for (let rowIndex = 0; rowIndex < outputRows.length; rowIndex++) {
         const originalValue = outputRows[rowIndex][columnIndex] ?? "";

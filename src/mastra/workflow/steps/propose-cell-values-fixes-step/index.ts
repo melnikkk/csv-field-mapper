@@ -76,9 +76,12 @@ export const proposeCellValuesFixesStep = createStep({
       templateColumns.map((col) => [col.title, col]),
     );
     const maxCells = getCellFixMaxCells();
-    const cellsForLlm = needsReview.slice(0, maxCells);
+    const derivableCells = needsReview.filter(
+      (cell) => cell.originalValue.trim() !== "",
+    );
+    const cellsForLlm = derivableCells.slice(0, maxCells);
 
-    if (needsReview.length > cellsForLlm.length) {
+    if (derivableCells.length > cellsForLlm.length) {
       log.warn("Cell fix cap hit, remaining cells left for manual review", {
         needsReviewCount: needsReview.length,
         maxCells,
