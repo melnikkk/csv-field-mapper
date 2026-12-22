@@ -311,17 +311,31 @@ docker build -t csv-field-mapper .
 docker run -d --name csv-field-mapper \
   -p 127.0.0.1:4111:4111 \
   -e GOOGLE_GENERATIVE_AI_API_KEY \
+  -e API_TOKEN \
   -v "$PWD/samples:/data/input:ro" \
   -v csv-mapper-output:/data/output \
   -v csv-mapper-storage:/data/storage \
   csv-field-mapper
 ```
 
-The server has no authentication configured. Keep it on a private network or behind an authenticating proxy.
+#### Authentication
+
+The API is unauthenticated unless `API_TOKEN` is set, and the server logs a warning at startup when it is not. To enable bearer-token authentication, export a token before `docker run` (`-e API_TOKEN` passes it through; it is not baked into the image):
+
+```shell
+export API_TOKEN="$(openssl rand -hex 32)"
+```
+
+Every request must then send `Authorization: Bearer <token>`, and gets a `401` otherwise. `GET /health` stays public for the container health check. Mastra Studio cannot send the header on page load, so leave `API_TOKEN` unset for `bun run dev`.
+
+This is a single shared secret with no expiry, roles or rate limiting, sent in clear text over plain HTTP. Keep the server on a private network or behind a TLS-terminating proxy even with a token.
+
+The check is a `server.middleware` rather than Mastra's `server.auth`: in Mastra 1.32 the latter guards only `/api/*` and leaves `/api` and `/api/auth/*` public.
 
 | Variable                       | Default in the image           | Description                                           |
 | ------------------------------ | ------------------------------ | ----------------------------------------------------- |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | none                           | Required for the LLM steps                            |
+| `API_TOKEN`                    | none                           | Bearer token; unset disables authentication           |
 | `CSV_MAPPER_MODEL`             | `gemini-2.5-flash`             | Gemini model                                          |
 | `CELL_FIX_MAX_CELLS`           | `500`                          | Most failing cells sent to the LLM per run            |
 | `PORT`                         | `4111`                         | HTTP port                                             |
@@ -353,7 +367,7 @@ bun run start
 
 ### Smoke test
 
-`bun run smoke [baseUrl]` (default `http://localhost:4111`) starts a real run over the HTTP API on `samples/products-clean.csv` and expects a `completed` result. The fixture needs no LLM call and no review, so no API key is required. The server's `INPUT_DIR` must contain the fixture. Set `SMOKE_OUTPUT_DIR` to the server's output directory to also check that the files exist, when both run on the same machine.
+`bun run smoke [baseUrl]` (default `http://localhost:4111`) starts a real run over the HTTP API on `samples/products-clean.csv` and expects a `completed` result. The fixture needs no LLM call and no review, so no API key is required. The server's `INPUT_DIR` must contain the fixture. If `SMOKE_API_TOKEN` or `API_TOKEN` is set, the script sends it and first checks that a request without it gets a `401`. Set `SMOKE_OUTPUT_DIR` to the server's output directory to also check that the files exist, when both run on the same machine.
 
 ## Tech Stack
 

@@ -26,6 +26,7 @@ bun run cleanup:outputs # Delete stale intermediate CSVs (--older-than, default 
 | `src/mastra/index.ts`                                       | Mastra instance — registers `csvFieldMapperWorkflow`, scorers, and LibSQL storage (observability swapped to DuckDB) |
 | `src/mastra/databaseLocation.ts`                            | LibSQL URL and DuckDB path from `MASTRA_STORAGE_URL` / `MASTRA_DUCKDB_PATH`                                         |
 | `src/mastra/models.ts`                                      | Shared LLM model exports (Gemini Flash via `@ai-sdk/google`)                                                        |
+| `src/mastra/server/`                                        | Optional bearer-token auth middleware for the HTTP API (`API_TOKEN`)                                                |
 | `src/mastra/workflow/index.ts`                              | Workflow definition and step chain                                                                                  |
 | `src/mastra/workflow/steps/analyze-csv-step/`               | Parse CSV, enforce size/encoding limits, extract headers                                                            |
 | `src/mastra/workflow/steps/propose-column-mapping-step/`    | Alias dict lookup → LLM fallback for column mapping                                                                 |

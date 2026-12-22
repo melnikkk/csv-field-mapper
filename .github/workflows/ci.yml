@@ -29,6 +29,7 @@ jobs:
     env:
       LEFTHOOK: "0"
       MASTRA_TELEMETRY_DISABLED: "1"
+      API_TOKEN: ci-smoke-token
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

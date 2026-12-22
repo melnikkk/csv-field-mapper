@@ -4,6 +4,7 @@ import { LogLevel } from "@mastra/core/logger";
 import { LibSQLStore } from "@mastra/libsql";
 import { DuckDBStore } from "@mastra/duckdb";
 import { getDuckDbPath, getStorageUrl } from "./databaseLocation";
+import { createApiAuthMiddleware, getApiToken } from "./server/apiAuth";
 import { csvFieldMapperWorkflow } from "./workflow";
 import { mappingCoverageScorer } from "./metrics/scorers/mappingCoverage";
 import { efficiencyScorer } from "./metrics/scorers/efficiency";
@@ -26,6 +27,8 @@ const resolveLogLevel = (): LogLevel => {
   return Object.values(LogLevel).find((value) => value === level) ?? "info";
 };
 
+const apiToken = getApiToken();
+
 export const mastra = new Mastra({
   workflows: { csvFieldMapperWorkflow },
   logger: new PinoLogger({
@@ -38,4 +41,14 @@ export const mastra = new Mastra({
     efficiency: efficiencyScorer,
     hitlBurden: hitlBurdenScorer,
   },
+  server: {
+    middleware: apiToken ? [createApiAuthMiddleware(apiToken)] : [],
+  },
 });
+
+// The server runs on Node; Bun only runs scripts such as the demo, which serve no API.
+if (!apiToken && !process.versions.bun) {
+  mastra
+    .getLogger()
+    .warn("API_TOKEN is not set: the HTTP API is unauthenticated");
+}
