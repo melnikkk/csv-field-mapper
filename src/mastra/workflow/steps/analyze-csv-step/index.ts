@@ -8,12 +8,15 @@ import { getStepLogger } from "../../shared/utils/getStepLogger";
 import {
   DUPLICATE_HEADERS_PREFIX,
   EMPTY_FILE,
+  EXTRA_VALUES_PREFIX,
   FILE_KEY_NOT_FOUND,
   FILE_NOT_UTF8,
   FILE_TOO_LARGE,
+  MALFORMED_QUOTES,
+  REPORTED_ROW_COUNT,
   SAMPLE_ROW_COUNT,
 } from "./constants";
-import { findDuplicateHeaders } from "./utils";
+import { findDuplicateHeaders, findRowsWithExtraValues } from "./utils";
 import { failedOutput } from "../../shared/utils/workflowOutputs";
 
 export const analyzeCsvStep = createStep({
@@ -33,10 +36,12 @@ export const analyzeCsvStep = createStep({
     const log = getStepLogger(mastra, { step: "analyze-csv", runId });
 
     const bailWithReason = async (reason: string) => {
+      const reasonPrefix = [DUPLICATE_HEADERS_PREFIX, EXTRA_VALUES_PREFIX].find(
+        (prefix) => reason.startsWith(prefix),
+      );
+
       log.warn("CSV analysis bailed", {
-        reasonCategory: reason.startsWith(DUPLICATE_HEADERS_PREFIX)
-          ? DUPLICATE_HEADERS_PREFIX.trim()
-          : reason,
+        reasonCategory: reasonPrefix?.trim() ?? reason,
       });
       const metricsFileKey = await recordMetrics({
         ...state,
@@ -64,10 +69,14 @@ export const analyzeCsvStep = createStep({
       return bailWithReason(FILE_NOT_UTF8);
     }
 
-    const { data } = Papa.parse<Array<string>>(content, {
+    const { data, errors } = Papa.parse<Array<string>>(content, {
       header: false,
       skipEmptyLines: true,
     });
+
+    if (errors.some((error) => error.type === "Quotes")) {
+      return bailWithReason(MALFORMED_QUOTES);
+    }
 
     if (data.length === 0) {
       return bailWithReason(EMPTY_FILE);
@@ -80,6 +89,14 @@ export const analyzeCsvStep = createStep({
     if (duplicates.length > 0) {
       return bailWithReason(
         `${DUPLICATE_HEADERS_PREFIX}${duplicates.join(", ")}`,
+      );
+    }
+
+    const overflowingRows = findRowsWithExtraValues(dataRows, headerRow.length);
+
+    if (overflowingRows.length > 0) {
+      return bailWithReason(
+        `${EXTRA_VALUES_PREFIX}${overflowingRows.slice(0, REPORTED_ROW_COUNT).join(", ")}`,
       );
     }
 

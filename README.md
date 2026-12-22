@@ -32,6 +32,7 @@ To drive the workflow interactively, run `bun run dev` and open [http://localhos
 | `bun run eval`            | Mapping-accuracy eval (`--offline`) |
 | `bun run cleanup:outputs` | Delete stale intermediate CSVs      |
 | `bun run test`            | Unit tests (`bun test --isolate`)   |
+| `bun run test:coverage`   | Tests with coverage thresholds      |
 | `bun run lint`            | oxlint                              |
 | `bun run fmt:check`       | oxfmt check (`bun run fmt` to fix)  |
 | `bun run typecheck`       | `tsc --noEmit`                      |
@@ -66,7 +67,7 @@ flowchart TD
 
 ## Workflow steps
 
-**`analyze-csv`**: Looks up `fileKey` in the input store and bails if it is not an existing file inside `INPUT_DIR` (see Workflow Input). Then reads the CSV, bails on empty files, files over `maxFileSize` and non-UTF-8 content, and extracts the header row, a sample of data rows, and the total row count.
+**`analyze-csv`**: Looks up `fileKey` in the input store and bails if it is not an existing file inside `INPUT_DIR` (see Workflow Input). Then reads the CSV, bails on empty files, files over `maxFileSize`, non-UTF-8 content, malformed quotes and rows with more values than the header (empty surplus fields are ignored; short rows are padded and validated as empty cells), and extracts the header row, a sample of data rows, and the total row count.
 
 **`propose-column-mapping`**: Alias dictionary lookup, then Gemini Flash for any headers still unresolved.
 
@@ -120,7 +121,7 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
 }
 ```
 
-`failed`: a guard or validation stopped the run (missing or unreadable file, oversize, non-UTF-8, empty file, duplicate headers, invalid `revise` payload, required columns left unmapped). `failedAt` is the step: `"analyze-csv"`, `"approve-column-mapping"`, `"apply-column-mapping"` or `"approve-cell-values-fixes"`.
+`failed`: a guard or validation stopped the run (missing or unreadable file, oversize, non-UTF-8, empty file, malformed quotes, rows with more values than the header, duplicate headers, invalid `revise` payload, required columns left unmapped). `failedAt` is the step: `"analyze-csv"`, `"approve-column-mapping"`, `"apply-column-mapping"` or `"approve-cell-values-fixes"`.
 
 ```json
 {

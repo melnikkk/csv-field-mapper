@@ -36,6 +36,7 @@ export const applyCellValuesFixesStep = createStep({
     const content = await outputStore.get(validatedFileKey);
     const { data } = Papa.parse<Array<string>>(content, {
       header: false,
+      delimiter: ",",
       skipEmptyLines: true,
     });
 

@@ -16,6 +16,7 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test": "bun test --isolate",
+    "test:coverage": "bun test --isolate --coverage",
     "typecheck": "tsc --noEmit",
     "prepare": "lefthook install"
   },

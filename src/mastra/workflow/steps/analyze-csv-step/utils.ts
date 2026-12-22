@@ -17,3 +17,13 @@ export const findDuplicateHeaders = (
 
   return [...duplicates.values()];
 };
+
+export const findRowsWithExtraValues = (
+  dataRows: Array<Array<string>>,
+  columnCount: number,
+): Array<number> =>
+  dataRows.flatMap((row, index) =>
+    row.slice(columnCount).some((value) => value.trim() !== "")
+      ? [index + 1]
+      : [],
+  );

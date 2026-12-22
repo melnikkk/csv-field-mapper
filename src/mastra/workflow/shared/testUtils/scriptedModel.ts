@@ -40,3 +40,19 @@ export const createScriptedModel = (
       model.doGenerateCalls.map((call) => JSON.stringify(call.prompt)),
   };
 };
+
+export const mappingProposal = (
+  mappings: Array<{
+    csvHeader: string;
+    templateColumnTitle: string | null;
+    confidence: number;
+  }>,
+): ScriptedResponse => ({ mappings });
+
+export const cellFixProposal = (
+  fixes: Array<{
+    columnTitle: string;
+    rowIndex: number;
+    proposedValue: string | null;
+  }>,
+): ScriptedResponse => ({ fixes });
