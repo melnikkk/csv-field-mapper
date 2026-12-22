@@ -8,7 +8,7 @@ import { efficiencyScorer } from "./scorers/efficiency";
 import { hitlBurdenScorer } from "./scorers/hitlBurden";
 import { CSV_FIELD_MAPPER_WORKFLOW_ID } from "../workflow/shared/constants";
 import { getStepLogger } from "../workflow/shared/utils/getStepLogger";
-import { getErrorMessage } from "../workflow/shared/utils/generateTextWithRetry";
+import { getErrorName } from "../workflow/shared/utils/generateTextWithRetry";
 
 interface RecordMetricsInput {
   autoFixed?: CellValidationResults;
@@ -155,14 +155,14 @@ async function saveScores(
         } catch (error) {
           log.warn("Failed to save score", {
             scorerId: scorer.id,
-            error: getErrorMessage(error),
+            errorName: getErrorName(error),
           });
         }
       }),
     );
   } catch (error) {
     log.warn("Failed to access scores store", {
-      error: getErrorMessage(error),
+      errorName: getErrorName(error),
     });
   }
 }

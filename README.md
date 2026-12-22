@@ -24,16 +24,17 @@ bun run demo
 
 To drive the workflow interactively, run `bun run dev` and open [http://localhost:4111](http://localhost:4111) for Mastra Studio.
 
-| Script              | Purpose                             |
-| ------------------- | ----------------------------------- |
-| `bun run dev`       | Start Mastra Studio                 |
-| `bun run build`     | Build a production server           |
-| `bun run demo`      | End-to-end run on the sample CSV    |
-| `bun run eval`      | Mapping-accuracy eval (`--offline`) |
-| `bun run test`      | Unit tests (`bun test --isolate`)   |
-| `bun run lint`      | oxlint                              |
-| `bun run fmt:check` | oxfmt check (`bun run fmt` to fix)  |
-| `bun run typecheck` | `tsc --noEmit`                      |
+| Script                    | Purpose                             |
+| ------------------------- | ----------------------------------- |
+| `bun run dev`             | Start Mastra Studio                 |
+| `bun run build`           | Build a production server           |
+| `bun run demo`            | End-to-end run on the sample CSV    |
+| `bun run eval`            | Mapping-accuracy eval (`--offline`) |
+| `bun run cleanup:outputs` | Delete stale intermediate CSVs      |
+| `bun run test`            | Unit tests (`bun test --isolate`)   |
+| `bun run lint`            | oxlint                              |
+| `bun run fmt:check`       | oxfmt check (`bun run fmt` to fix)  |
+| `bun run typecheck`       | `tsc --noEmit`                      |
 
 ## Design decisions
 
@@ -85,6 +86,8 @@ flowchart TD
 
 Output files (intermediate and final CSVs, metrics JSON) are written to the output store, the directory given by `OUTPUT_DIR` (default `outputs/` under the project root; gitignored). Steps pass output-store keys (`mappedFileKey`, `validatedFileKey`, `outputFileKey`) rather than absolute paths.
 
+Runs that crash or are abandoned leave their intermediate CSVs behind. `bun run cleanup:outputs` deletes intermediate files (`csv-mapper-<uuid>.csv` and `csv-mapper-validated-<uuid>.csv`) in `OUTPUT_DIR` whose last modification is older than `--older-than` (`s`, `m`, `h` or `d`; default `7d`), e.g. `bun run cleanup:outputs --older-than 30d`. Final CSVs and metrics JSON are never deleted. Cleanup never runs automatically: a suspended run may be resumed days later and needs these files, so pick an age longer than your longest review.
+
 ## Workflow output
 
 The workflow result is a discriminated union on `status` (`WorkflowOutput`, exported from `src/mastra/workflow/shared/schemas/workflowOutputSchema.ts`). The Mastra run status is `success` for all three variants; branch on `result.status` to tell them apart. A metrics file is written for every variant.
@@ -94,8 +97,8 @@ The workflow result is a discriminated union on `status` (`WorkflowOutput`, expo
 ```json
 {
   "status": "completed",
-  "outputFileKey": "csv-mapper-5b1f.csv",
-  "outputFilePath": "/abs/path/outputs/csv-mapper-5b1f.csv",
+  "outputFileKey": "csv-mapper-final-5b1f.csv",
+  "outputFilePath": "/abs/path/outputs/csv-mapper-final-5b1f.csv",
   "metricsFileKey": "csv-mapper-metrics-8c2d.json",
   "metricsFilePath": "/abs/path/outputs/csv-mapper-metrics-8c2d.json",
   "autoFixed": [],
@@ -285,21 +288,29 @@ The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `ge
 
 `fileKey` and `template` are required. `fileKey` is a path relative to the input directory given by the `INPUT_DIR` environment variable (default `samples`), e.g. `products.csv`. Relative `INPUT_DIR` and `OUTPUT_DIR` values are resolved against the project root, found by walking up from the process working directory to the first ancestor containing a `samples/` directory (falling back to the working directory). This keeps them working under `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`); absolute values are used as-is. Both are read at call time. Absolute keys, `..` traversal, symlinks that resolve outside `INPUT_DIR`, directories and missing files end the workflow with a `failed` output and a `reason`. Files are accessed through the `FileStore` interface (`src/mastra/workflow/shared/storage/`), implemented locally by `LocalFileStore`; swapping in another backend means providing another implementation. `startedAt` (ISO timestamp) defaults to the time the run starts; it is persisted across suspend/resume cycles so total duration is calculated accurately.
 
+## Databases
+
+`MASTRA_STORAGE_URL` (default `file:./mastra.db`) is the LibSQL database that holds workflow snapshots and scores. Relative `file:` paths are resolved against the project root, like `INPUT_DIR`, so `bun run demo`, `mastra dev` (cwd `src/mastra/public`) and `mastra start` (cwd `.mastra/output`) share one database, and suspended runs are not lost when a build recreates `.mastra/output`. Absolute paths and `:memory:` are used as-is, and the parent directory must exist. A deployment that does not include `samples/` should set an absolute path.
+
+`MASTRA_DUCKDB_PATH` sets the DuckDB observability file, resolved the same way. Unset, it is `mastra.duckdb` in the process working directory: DuckDB lets only one process open a file, and separate defaults keep the demo runnable while Studio is open.
+
+Earlier versions created `mastra.db` in the working directory, so runs suspended under Studio are in `src/mastra/public/mastra.db`, and under `mastra start` in `.mastra/output/mastra.db`. Point `MASTRA_STORAGE_URL` at that file to resume them.
+
 ## Logging
 
 Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Metrics reports record a failed LLM call by error name only, since provider messages can echo prompt data. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
 
 ## Tech Stack
 
-| Layer              | Choice                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| Language           | TypeScript                                                                            |
-| Workflow framework | Mastra (`@mastra/core`)                                                               |
-| LLM                | Google Gemini 2.5 Flash (via AI SDK)                                                  |
-| CSV parsing        | PapaParse                                                                             |
-| Schema validation  | Zod                                                                                   |
-| Runtime            | Node.js `>=22.13.0`; Bun for scripts and tests                                        |
-| Storage            | LibSQL (`mastra.db`); observability and metrics queries via DuckDB (`@mastra/duckdb`) |
+| Layer              | Choice                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| Language           | TypeScript                                                                                           |
+| Workflow framework | Mastra (`@mastra/core`)                                                                              |
+| LLM                | Google Gemini 2.5 Flash (via AI SDK)                                                                 |
+| CSV parsing        | PapaParse                                                                                            |
+| Schema validation  | Zod                                                                                                  |
+| Runtime            | Node.js `>=22.13.0`; Bun for scripts and tests                                                       |
+| Storage            | LibSQL (`mastra.db`, see Databases); observability and metrics queries via DuckDB (`@mastra/duckdb`) |
 
 `src/mastra/index.ts` swaps DuckDB's observability store into the LibSQL storage because the LibSQL observability store does not implement metric aggregation queries.
 
@@ -346,6 +357,7 @@ src/mastra/
 samples/                              # Sample CSVs and samples/templates/products.json
 scripts/demo.ts                       # bun run demo
 scripts/eval.ts                       # bun run eval
+scripts/cleanup-outputs.ts            # bun run cleanup:outputs
 evals/                                # Mapping-accuracy datasets, scoring, results
 ```
 

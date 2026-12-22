@@ -16,6 +16,7 @@ This is a **Mastra** project written in TypeScript. Mastra is a framework for bu
 bun run dev   # Start Mastra Studio at localhost:4111 (long-running, use a separate terminal)
 bun run build # Build a production-ready server
 bun test      # Run unit tests
+bun run cleanup:outputs # Delete stale intermediate CSVs (--older-than, default 7d)
 ```
 
 ## Project Structure
@@ -23,6 +24,7 @@ bun test      # Run unit tests
 | Path                                                        | Description                                                                                                         |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `src/mastra/index.ts`                                       | Mastra instance — registers `csvFieldMapperWorkflow`, scorers, and LibSQL storage (observability swapped to DuckDB) |
+| `src/mastra/databaseLocation.ts`                            | LibSQL URL and DuckDB path from `MASTRA_STORAGE_URL` / `MASTRA_DUCKDB_PATH`                                         |
 | `src/mastra/models.ts`                                      | Shared LLM model exports (Gemini Flash via `@ai-sdk/google`)                                                        |
 | `src/mastra/workflow/index.ts`                              | Workflow definition and step chain                                                                                  |
 | `src/mastra/workflow/steps/analyze-csv-step/`               | Parse CSV, enforce size/encoding limits, extract headers                                                            |
