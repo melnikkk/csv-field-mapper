@@ -133,6 +133,7 @@ export const approveCellValuesFixesStep = createStep({
     }
 
     let approvedFixes = proposedFixes;
+    let humanFixedCount = 0;
 
     if (resumeData.action === "revise") {
       const revision = reviseFixes({
@@ -176,13 +177,19 @@ export const approveCellValuesFixesStep = createStep({
       });
 
       approvedFixes = revision.fixes;
+      humanFixedCount = revision.fixes.filter(
+        (fix, index) => fix.fixedValue !== proposedFixes[index].fixedValue,
+      ).length;
     }
 
     await setState({
       ...settled,
       runMetrics: {
         ...state.runMetrics,
-        approveCellFixesHitl: { suspended: true },
+        approveCellFixesHitl: {
+          suspended: true,
+          ...(humanFixedCount > 0 && { humanFixedCount }),
+        },
       },
     });
 

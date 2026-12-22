@@ -257,12 +257,23 @@ Each run produces a `csv-mapper-metrics-<runId>.json` file alongside the output 
     "hitlBurden": 0.83
   },
   "metrics": {
-    "accuracy": { "columnMapping": { … }, "cellValidation": { … } },
+    "accuracy": {
+      "columnMapping": { … },
+      "cellValidation": {
+        "totalCellsChecked": 6,
+        "autoFixed": 3,
+        "llmFixed": 1,
+        "humanFixed": 1,
+        "unresolved": 1
+      }
+    },
     "efficiency": { "totalDurationMs": 3200, "llmCalls": { … }, … },
     "hitl": { … }
   }
 }
 ```
+
+`llmFixed` counts model proposals the reviewer accepted, `humanFixed` counts values the reviewer typed on `revise` that differ from the proposal, and `unresolved` counts cells left with their original value.
 
 The same scores are also stored via Mastra's scorer infrastructure, queryable through Mastra Studio. The `src/mastra/metrics/` module is designed to be reused by the future agent implementation without modification.
 

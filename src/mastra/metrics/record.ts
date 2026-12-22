@@ -50,10 +50,11 @@ export async function recordMetrics(
   const totalOutputTokens =
     (col?.outputTokens ?? 0) + (cellFixes?.outputTokens ?? 0);
 
-  const llmFixed = appliedFixes.length;
+  const humanFixed = approvCellFixes?.humanFixedCount ?? 0;
+  const llmFixed = Math.max(0, appliedFixes.length - humanFixed);
   const autoFixedCount = cellCounts?.autoFixedCount ?? autoFixed.length;
   const needsReviewCount = cellCounts?.needsReviewCount ?? 0;
-  const unresolved = Math.max(0, needsReviewCount - llmFixed);
+  const unresolved = Math.max(0, needsReviewCount - appliedFixes.length);
   const totalCellsChecked = autoFixedCount + needsReviewCount;
 
   const runMetrics: RunMetrics = {
@@ -72,6 +73,7 @@ export async function recordMetrics(
         totalCellsChecked,
         autoFixed: autoFixedCount,
         llmFixed,
+        humanFixed,
         unresolved,
       },
     },

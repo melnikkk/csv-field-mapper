@@ -18,6 +18,7 @@ const baseMetrics: RunMetrics = {
       totalCellsChecked: 10,
       autoFixed: 2,
       llmFixed: 1,
+      humanFixed: 0,
       unresolved: 0,
     },
   },

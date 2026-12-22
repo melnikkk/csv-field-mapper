@@ -279,6 +279,7 @@ describe("csvFieldMapperWorkflow integration", () => {
         totalCellsChecked: 2,
         autoFixed: 1,
         llmFixed: 0,
+        humanFixed: 0,
         unresolved: 1,
       });
     });
@@ -298,6 +299,14 @@ describe("csvFieldMapperWorkflow integration", () => {
       if (output.status !== "completed") return;
 
       expect(output.unresolved).toEqual([]);
+      const report = JSON.parse(
+        await readFile(output.metricsFilePath, "utf-8"),
+      );
+      expect(report.metrics.accuracy.cellValidation).toMatchObject({
+        llmFixed: 0,
+        humanFixed: 1,
+        unresolved: 0,
+      });
       expect(await readFile(output.outputFilePath, "utf-8")).toBe(
         "name,price\r\nWidget B,12.50",
       );

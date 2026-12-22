@@ -297,6 +297,23 @@ describe("approveCellValuesFixesStep", () => {
       });
       expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
         suspended: true,
+        humanFixedCount: 1,
+      });
+    });
+
+    it("does not count a correction equal to the proposal as human-entered", async () => {
+      const { harness } = await runExecute({
+        inputData: reviseInput([makeFix({ fixedValue: "llm0" })]),
+        resumeData: {
+          action: "revise",
+          correctedFixes: [
+            { rowIndex: 0, columnTitle: "Name", fixedValue: "llm0" },
+          ],
+        },
+      });
+
+      expect(harness.state.runMetrics.approveCellFixesHitl).toEqual({
+        suspended: true,
       });
     });
 
