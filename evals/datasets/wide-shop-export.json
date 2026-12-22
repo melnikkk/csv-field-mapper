@@ -1,0 +1,135 @@
+{
+  "name": "wide-shop-export",
+  "description": "Wide shop platform export where a few of 27 columns are relevant and several resemble them.",
+  "headerRow": [
+    "Handle",
+    "Title",
+    "Body (HTML)",
+    "Vendor",
+    "Product Category",
+    "Type",
+    "Tags",
+    "Published",
+    "Option1 Name",
+    "Option1 Value",
+    "Variant SKU",
+    "Variant Grams",
+    "Variant Inventory Tracker",
+    "Variant Inventory Qty",
+    "Variant Inventory Policy",
+    "Variant Fulfillment Service",
+    "Variant Price",
+    "Variant Compare At Price",
+    "Variant Requires Shipping",
+    "Variant Taxable",
+    "Variant Barcode",
+    "Image Src",
+    "Image Alt Text",
+    "SEO Title",
+    "SEO Description",
+    "Cost per item",
+    "Status"
+  ],
+  "sampleRows": [
+    [
+      "claw-hammer",
+      "Claw Hammer 16oz",
+      "<p>Forged steel head.</p>",
+      "Ironworks",
+      "Hardware > Tools",
+      "Hammer",
+      "tools, hand",
+      "TRUE",
+      "Title",
+      "Default Title",
+      "HMR-16",
+      "720",
+      "shopify",
+      "42",
+      "deny",
+      "manual",
+      "18.00",
+      "22.00",
+      "TRUE",
+      "TRUE",
+      "4006381333931",
+      "https://cdn.example.com/hammer.jpg",
+      "Claw hammer",
+      "Buy Claw Hammer Online | Ironworks",
+      "Durable hammer.",
+      "8.20",
+      "active"
+    ],
+    [
+      "tape-measure",
+      "Tape Measure 5m",
+      "<p>Locking blade.</p>",
+      "Measura",
+      "Hardware > Tools",
+      "Measuring",
+      "tools, diy",
+      "TRUE",
+      "Color",
+      "Yellow",
+      "TPM-5",
+      "210",
+      "shopify",
+      "130",
+      "continue",
+      "manual",
+      "7.50",
+      "9.00",
+      "TRUE",
+      "TRUE",
+      "5012345678900",
+      "https://cdn.example.com/tape.jpg",
+      "Tape measure",
+      "Best 5m Tape Measure | Measura",
+      "Accurate tape.",
+      "2.90",
+      "active"
+    ]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "sku",
+        "required": true,
+        "description": "Stock keeping unit code"
+      },
+      {
+        "title": "name",
+        "required": true,
+        "description": "Product display name shown to shoppers"
+      },
+      {
+        "title": "price",
+        "required": true,
+        "description": "Price the customer currently pays"
+      },
+      {
+        "title": "cost",
+        "required": false,
+        "description": "Amount we pay per unit"
+      },
+      {
+        "title": "quantity",
+        "required": true,
+        "description": "Units currently in stock"
+      },
+      {
+        "title": "barcode",
+        "required": false,
+        "description": "EAN or UPC barcode"
+      }
+    ]
+  },
+  "expected": {
+    "sku": "Variant SKU",
+    "name": "Title",
+    "price": "Variant Price",
+    "cost": "Cost per item",
+    "quantity": "Variant Inventory Qty",
+    "barcode": "Variant Barcode"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "name": "german-headers",
+  "description": "German product list mapped to an English template, with both purchase and selling price.",
+  "headerRow": [
+    "Artikelnummer",
+    "Bezeichnung",
+    "Einkaufspreis",
+    "Verkaufspreis",
+    "Lagerbestand",
+    "Mindestbestand",
+    "Lieferant",
+    "Gewicht (kg)"
+  ],
+  "sampleRows": [
+    [
+      "A-1001",
+      "Schraubendreher Set",
+      "7,40",
+      "14,90",
+      "58",
+      "10",
+      "Müller GmbH",
+      "0,45"
+    ],
+    [
+      "A-1002",
+      "Wasserwaage 60 cm",
+      "9,10",
+      "18,50",
+      "23",
+      "5",
+      "Becker KG",
+      "0,62"
+    ]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "sku",
+        "required": true,
+        "description": "Item number"
+      },
+      {
+        "title": "name",
+        "required": true,
+        "description": "Product display name"
+      },
+      {
+        "title": "price",
+        "required": true,
+        "description": "Selling price charged to customers"
+      },
+      {
+        "title": "quantity",
+        "required": true,
+        "description": "Units currently in stock"
+      },
+      {
+        "title": "supplier",
+        "required": true,
+        "description": "Company the item is bought from"
+      }
+    ]
+  },
+  "expected": {
+    "sku": "Artikelnummer",
+    "name": "Bezeichnung",
+    "price": "Verkaufspreis",
+    "quantity": "Lagerbestand",
+    "supplier": "Lieferant"
+  }
+}

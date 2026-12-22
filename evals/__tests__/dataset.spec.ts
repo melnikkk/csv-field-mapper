@@ -42,9 +42,24 @@ describe("evalSampleSchema", () => {
 });
 
 describe("bundled datasets", () => {
-  it("all parse and there are five", async () => {
+  it("all parse and have unique names", async () => {
     const samples = await loadDatasets();
-    expect(samples).toHaveLength(5);
-    expect(new Set(samples.map((s) => s.name)).size).toBe(5);
+    expect(samples).toHaveLength(12);
+    expect(new Set(samples.map((s) => s.name)).size).toBe(samples.length);
+  });
+
+  it("have sample rows as wide as the header row", async () => {
+    for (const { name, headerRow, sampleRows } of await loadDatasets()) {
+      for (const row of sampleRows) {
+        expect([name, row.length]).toEqual([name, headerRow.length]);
+      }
+    }
+  });
+
+  it("never expect one header for two template columns", async () => {
+    for (const { name, expected } of await loadDatasets()) {
+      const headers = Object.values(expected).filter((h) => h !== null);
+      expect([name, new Set(headers).size]).toEqual([name, headers.length]);
+    }
   });
 });

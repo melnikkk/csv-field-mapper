@@ -375,7 +375,22 @@ The `mappingCoverage` score only measures how many template columns received a m
 
 `bun run eval` measures column-mapping correctness against labelled datasets in `evals/datasets/*.json`. Each sample holds a CSV header row, sample rows, a template (columns and optional alias dictionary) and an `expected` map from every template column title to its correct CSV header, or `null` if it must stay unmapped. Datasets are validated with a Zod schema (`evals/dataset.ts`).
 
-The five samples cover: exact titles, alias dictionary hits, semantic names only an LLM can resolve (`Unit Cost` to `price`, `Qty on hand` to `quantity`), distractor columns that must stay unmapped, and a missing optional column.
+The twelve samples cover easy baselines and harder failure modes:
+
+| Sample               | What it probes                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `exact-titles`       | headers equal the template titles, in another order and casing                     |
+| `alias-hits`         | every header is in the alias dictionary                                            |
+| `semantic-names`     | names only an LLM can resolve (`Unit Cost` to `price`)                             |
+| `distractor-columns` | unrelated columns that must stay unmapped                                          |
+| `missing-optional`   | an optional template column with no counterpart                                    |
+| `erp-abbreviations`  | terse ERP headers (`ITM_DESC`, `QTY_OH`, `CUR_CD`)                                 |
+| `competing-columns`  | near-duplicates (`List Price`, `Cost Price`, `Price Incl. VAT`; several dates)     |
+| `noisy-headers`      | mojibake BOM, emoji, punctuation, irregular spacing                                |
+| `german-headers`     | non-English headers with purchase and selling price                                |
+| `spanish-contacts`   | a CRM domain in Spanish, with competing phone and date columns                     |
+| `wide-shop-export`   | 27 columns, six relevant, several lookalikes (`Title` vs `SEO Title`)              |
+| `lookalike-traps`    | `Email Opt-In`, `Phone Type`, `Discount Code` must not fill email, phone, discount |
 
 For each sample the real `proposeColumnMappingStep` runs and each template column is classified:
 

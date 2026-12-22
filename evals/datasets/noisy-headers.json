@@ -1,0 +1,52 @@
+{
+  "name": "noisy-headers",
+  "description": "Headers with a mojibake BOM, emoji, stray punctuation, odd casing and irregular spacing.",
+  "headerRow": [
+    "ï»¿SKU #",
+    "📦 PRODUCT__NAME",
+    "💲 Price (USD) *",
+    "qty.  IN--stock",
+    "✉️ Supplier E-Mail:",
+    "~~ notes ~~"
+  ],
+  "sampleRows": [
+    ["WGT-001", "Widget", "$9.99", "120", "orders@acme.example", "fragile"],
+    ["GDG-002", "Gadget", "$19.50", "35", "sales@globex.example", ""]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "sku",
+        "required": true,
+        "description": "Stock keeping unit code"
+      },
+      {
+        "title": "name",
+        "required": true,
+        "description": "Product display name"
+      },
+      {
+        "title": "price",
+        "required": true,
+        "description": "Unit price"
+      },
+      {
+        "title": "quantity",
+        "required": true,
+        "description": "Units currently in stock"
+      },
+      {
+        "title": "supplier_email",
+        "required": true,
+        "description": "Email address of the supplier"
+      }
+    ]
+  },
+  "expected": {
+    "sku": "ï»¿SKU #",
+    "name": "📦 PRODUCT__NAME",
+    "price": "💲 Price (USD) *",
+    "quantity": "qty.  IN--stock",
+    "supplier_email": "✉️ Supplier E-Mail:"
+  }
+}

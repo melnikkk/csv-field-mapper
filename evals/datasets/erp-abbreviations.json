@@ -1,0 +1,81 @@
+{
+  "name": "erp-abbreviations",
+  "description": "ERP export with terse abbreviated headers.",
+  "headerRow": [
+    "ITM_NO",
+    "ITM_DESC",
+    "VEND_NO",
+    "UOM_CD",
+    "QTY_OH",
+    "QTY_ALLOC",
+    "STD_CST",
+    "CUR_CD",
+    "LST_UPD_DT"
+  ],
+  "sampleRows": [
+    [
+      "100481",
+      "HEX BOLT M8X40 ZN",
+      "V0042",
+      "EA",
+      "1250",
+      "200",
+      "0.1400",
+      "EUR",
+      "20260311"
+    ],
+    [
+      "100517",
+      "CABLE TIE 200MM BLK",
+      "V0107",
+      "PK",
+      "86",
+      "0",
+      "2.3500",
+      "USD",
+      "20260402"
+    ]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "sku",
+        "required": true,
+        "description": "Our internal item number"
+      },
+      {
+        "title": "name",
+        "required": true,
+        "description": "Human readable item description"
+      },
+      {
+        "title": "unit",
+        "required": true,
+        "description": "Unit of measure the item is stocked in"
+      },
+      {
+        "title": "quantity",
+        "required": true,
+        "description": "Total units physically on hand"
+      },
+      {
+        "title": "cost",
+        "required": true,
+        "description": "Standard cost of one unit"
+      },
+      {
+        "title": "currency",
+        "required": true,
+        "description": "ISO 4217 currency code of the cost"
+      }
+    ]
+  },
+  "expected": {
+    "sku": "ITM_NO",
+    "name": "ITM_DESC",
+    "unit": "UOM_CD",
+    "quantity": "QTY_OH",
+    "cost": "STD_CST",
+    "currency": "CUR_CD"
+  }
+}

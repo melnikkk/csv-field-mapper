@@ -1,0 +1,58 @@
+{
+  "name": "lookalike-traps",
+  "description": "Headers that look like template columns but hold different data, so those columns must stay unmapped.",
+  "headerRow": [
+    "Customer Name",
+    "Email Opt-In",
+    "Phone Type",
+    "Company Size",
+    "Discount Code",
+    "Order Total"
+  ],
+  "sampleRows": [
+    ["Ada Lovelace", "yes", "mobile", "11-50", "WELCOME", "120.00"],
+    ["Alan Turing", "no", "landline", "201-500", "VIP", "89.90"]
+  ],
+  "template": {
+    "columns": [
+      {
+        "title": "name",
+        "required": true,
+        "description": "Customer's full name"
+      },
+      {
+        "title": "total",
+        "required": true,
+        "description": "Total amount of the order"
+      },
+      {
+        "title": "email",
+        "required": false,
+        "description": "Email address"
+      },
+      {
+        "title": "phone",
+        "required": false,
+        "description": "Phone number"
+      },
+      {
+        "title": "company",
+        "required": false,
+        "description": "Employer or organisation name"
+      },
+      {
+        "title": "discount_percent",
+        "required": false,
+        "description": "Discount as a percentage of the order"
+      }
+    ]
+  },
+  "expected": {
+    "name": "Customer Name",
+    "total": "Order Total",
+    "email": null,
+    "phone": null,
+    "company": null,
+    "discount_percent": null
+  }
+}

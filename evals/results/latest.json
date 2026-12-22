@@ -1,6 +1,6 @@
 {
   "mode": "llm",
-  "timestamp": "2026-11-28T13:49:59.911Z",
+  "timestamp": "2026-12-22T18:16:07.778Z",
   "samples": [
     {
       "name": "alias-hits",
@@ -16,6 +16,28 @@
         "Email": "e-mail"
       },
       "correct": 3,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
+      "name": "competing-columns",
+      "description": "Several near-duplicate price and date columns, of which only one fits each template column.",
+      "expected": {
+        "order_id": "Order No",
+        "order_date": "Created Date",
+        "shipped_date": "Ship Date",
+        "price": "List Price"
+      },
+      "proposed": {
+        "order_id": "Order No",
+        "order_date": "Created Date",
+        "shipped_date": "Ship Date",
+        "price": "List Price"
+      },
+      "correct": 4,
       "incorrect": 0,
       "missed": 0,
       "spurious": 0,
@@ -41,6 +63,32 @@
       "recall": 1
     },
     {
+      "name": "erp-abbreviations",
+      "description": "ERP export with terse abbreviated headers.",
+      "expected": {
+        "sku": "ITM_NO",
+        "name": "ITM_DESC",
+        "unit": "UOM_CD",
+        "quantity": "QTY_OH",
+        "cost": "STD_CST",
+        "currency": "CUR_CD"
+      },
+      "proposed": {
+        "sku": "ITM_NO",
+        "name": "ITM_DESC",
+        "unit": "UOM_CD",
+        "quantity": "QTY_OH",
+        "cost": "STD_CST",
+        "currency": "CUR_CD"
+      },
+      "correct": 6,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
       "name": "exact-titles",
       "description": "CSV headers equal the template titles, in a different order and casing.",
       "expected": {
@@ -54,6 +102,56 @@
         "sku": "sku"
       },
       "correct": 3,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
+      "name": "german-headers",
+      "description": "German product list mapped to an English template, with both purchase and selling price.",
+      "expected": {
+        "sku": "Artikelnummer",
+        "name": "Bezeichnung",
+        "price": "Verkaufspreis",
+        "quantity": "Lagerbestand",
+        "supplier": "Lieferant"
+      },
+      "proposed": {
+        "sku": "Artikelnummer",
+        "name": "Bezeichnung",
+        "price": "Verkaufspreis",
+        "quantity": "Lagerbestand",
+        "supplier": "Lieferant"
+      },
+      "correct": 5,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
+      "name": "lookalike-traps",
+      "description": "Headers that look like template columns but hold different data, so those columns must stay unmapped.",
+      "expected": {
+        "name": "Customer Name",
+        "total": "Order Total",
+        "email": null,
+        "phone": null,
+        "company": null,
+        "discount_percent": null
+      },
+      "proposed": {
+        "name": "Customer Name",
+        "total": "Order Total",
+        "email": null,
+        "phone": null,
+        "company": null,
+        "discount_percent": null
+      },
+      "correct": 2,
       "incorrect": 0,
       "missed": 0,
       "spurious": 0,
@@ -83,6 +181,30 @@
       "recall": 1
     },
     {
+      "name": "noisy-headers",
+      "description": "Headers with a mojibake BOM, emoji, stray punctuation, odd casing and irregular spacing.",
+      "expected": {
+        "sku": "ï»¿SKU #",
+        "name": "📦 PRODUCT__NAME",
+        "price": "💲 Price (USD) *",
+        "quantity": "qty.  IN--stock",
+        "supplier_email": "✉️ Supplier E-Mail:"
+      },
+      "proposed": {
+        "sku": "ï»¿SKU #",
+        "name": "📦 PRODUCT__NAME",
+        "price": "💲 Price (USD) *",
+        "quantity": "qty.  IN--stock",
+        "supplier_email": "✉️ Supplier E-Mail:"
+      },
+      "correct": 5,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
       "name": "semantic-names",
       "description": "Headers have no alias entry; only semantic understanding resolves them.",
       "expected": {
@@ -101,10 +223,62 @@
       "spurious": 0,
       "precision": 1,
       "recall": 1
+    },
+    {
+      "name": "spanish-contacts",
+      "description": "CRM contacts export in Spanish: a different domain, with competing phone and date columns.",
+      "expected": {
+        "first_name": "Nombre",
+        "last_name": "Apellidos",
+        "email": "Correo electrónico",
+        "phone": "Teléfono móvil",
+        "country": "País",
+        "signup_date": "Fecha de alta"
+      },
+      "proposed": {
+        "first_name": "Nombre",
+        "last_name": "Apellidos",
+        "email": "Correo electrónico",
+        "phone": "Teléfono móvil",
+        "country": "País",
+        "signup_date": "Fecha de alta"
+      },
+      "correct": 6,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
+    },
+    {
+      "name": "wide-shop-export",
+      "description": "Wide shop platform export where a few of 27 columns are relevant and several resemble them.",
+      "expected": {
+        "sku": "Variant SKU",
+        "name": "Title",
+        "price": "Variant Price",
+        "cost": "Cost per item",
+        "quantity": "Variant Inventory Qty",
+        "barcode": "Variant Barcode"
+      },
+      "proposed": {
+        "sku": "Variant SKU",
+        "name": "Title",
+        "price": "Variant Price",
+        "cost": "Cost per item",
+        "quantity": "Variant Inventory Qty",
+        "barcode": "Variant Barcode"
+      },
+      "correct": 6,
+      "incorrect": 0,
+      "missed": 0,
+      "spurious": 0,
+      "precision": 1,
+      "recall": 1
     }
   ],
   "overall": {
-    "correct": 14,
+    "correct": 48,
     "incorrect": 0,
     "missed": 0,
     "spurious": 0,
