@@ -171,6 +171,20 @@ export const applyFixer = (value: string, strategy: FixerStrategy): string => {
   }
 };
 
+export const isLossyFix = (original: string, fixed: string): boolean => {
+  if (original.trim() === "") {
+    return false;
+  }
+
+  if (fixed.trim() === "") {
+    return true;
+  }
+
+  const originalNumber = Number(original);
+
+  return Number.isFinite(originalNumber) && originalNumber !== Number(fixed);
+};
+
 export const createCellValidator = (
   column: Pick<TemplateColumn, "required" | "validators">,
 ): ((value: string) => Array<string>) => {

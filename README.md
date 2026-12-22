@@ -73,7 +73,7 @@ flowchart TD
 
 **`apply-column-mapping`**: Aborts with a descriptive message if any `required: true` template column has no mapped CSV header. Otherwise rewrites the CSV with template-aligned headers into an intermediate file. Unmapped non-required columns are dropped.
 
-**`validate-cell-values`**: Runs the per-cell validators of each template column. Cells that fail but can be fixed via `fixerStrategy` are corrected in place and recorded in `autoFixed`; remaining failures are `needs-review`.
+**`validate-cell-values`**: Runs the per-cell validators of each template column. A column's `fixerStrategy` is applied to every non-empty value, including values that already pass and columns without validators. When the result differs and is valid it is written and recorded in `autoFixed` (with empty `failedRules` for values that were already valid); remaining failures are `needs-review`. A fix that would erase a value or change the number it represents is not applied. `autoFixed` counts feed the `cellValidation` metrics only; they do not affect any score, since no human is involved.
 
 **`propose-cell-values-fixes`**: Calls Gemini Flash to suggest corrected values for `needs-review` cells. With no such cells, no LLM call is made.
 

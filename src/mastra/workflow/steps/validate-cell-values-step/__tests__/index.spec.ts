@@ -307,6 +307,86 @@ describe("validateCellValuesStep", () => {
     });
   });
 
+  describe("fixer on already-valid values", () => {
+    let result: StepOutput;
+
+    beforeAll(async () => {
+      const inputPath = await createInputFile([
+        ["Name", "Note", "Qty", "Code"],
+        ["  Widget   B ", "  keep me  ", "1e3", "  ab  "],
+        ["Widget C", "", "5", "abcd"],
+      ]);
+      result = await runStep({
+        mappedFileKey: inputPath,
+        templateColumns: [
+          {
+            title: "Name",
+            required: true,
+            validators: [{ type: "maxLength", max: 100 }],
+            fixerStrategy: "normalizeWhitespace",
+          },
+          { title: "Note", required: false, fixerStrategy: "trim" },
+          {
+            title: "Qty",
+            required: true,
+            validators: [{ type: "numeric", min: 0 }],
+            fixerStrategy: "stripNonNumeric",
+          },
+          {
+            title: "Code",
+            required: true,
+            validators: [{ type: "minLength", min: 4 }],
+            fixerStrategy: "trim",
+          },
+        ],
+      });
+    });
+
+    it("records normalizations with no failed rules", () => {
+      expect(result.autoFixed).toMatchObject([
+        { columnTitle: "Name", fixedValue: "Widget B", failedRules: [] },
+        { columnTitle: "Note", fixedValue: "keep me", failedRules: [] },
+      ]);
+      expect(result.needsReview).toEqual([]);
+    });
+
+    it("writes normalized values and keeps a value the fixer would break", async () => {
+      const data = await parseOutputFile(result.validatedFileKey);
+      expect(data[1]).toEqual(["Widget B", "keep me", "1e3", "  ab  "]);
+      expect(data[2]).toEqual(["Widget C", "", "5", "abcd"]);
+    });
+  });
+
+  describe("fixer that would erase a value", () => {
+    it("sends an invalid value to review and keeps a valid one", async () => {
+      const inputPath = await createInputFile([
+        ["Price", "Ref"],
+        ["abc", "n/a"],
+      ]);
+      const result = await runStep({
+        mappedFileKey: inputPath,
+        templateColumns: [
+          {
+            title: "Price",
+            required: false,
+            validators: [{ type: "numeric" }],
+            fixerStrategy: "stripNonNumeric",
+          },
+          { title: "Ref", required: false, fixerStrategy: "stripNonNumeric" },
+        ],
+      });
+
+      expect(result.autoFixed).toEqual([]);
+      expect(result.needsReview).toMatchObject([
+        { columnTitle: "Price", originalValue: "abc" },
+      ]);
+      expect((await parseOutputFile(result.validatedFileKey))[1]).toEqual([
+        "abc",
+        "n/a",
+      ]);
+    });
+  });
+
   describe("workflow state", () => {
     it("merges cell validation counts into runMetrics without dropping other state", async () => {
       const inputPath = await createInputFile([["Code"], ["abc"], ["ABC"]]);
