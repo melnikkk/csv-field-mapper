@@ -387,6 +387,56 @@ describe("validateCellValuesStep", () => {
     });
   });
 
+  describe("stripNonNumeric and commas", () => {
+    const run = async (values: Array<string>) => {
+      const inputPath = await createInputFile([
+        ["Price"],
+        ...values.map((value) => [value]),
+      ]);
+
+      return runStep({
+        mappedFileKey: inputPath,
+        templateColumns: [
+          {
+            title: "Price",
+            required: true,
+            validators: [{ type: "numeric", min: 0 }],
+            fixerStrategy: "stripNonNumeric",
+          },
+        ],
+      });
+    };
+
+    it("removes thousands separators", async () => {
+      const result = await run(["$1,234.56", "1,234,567 units", "$1,234"]);
+
+      expect(result.autoFixed.map((cell) => cell.fixedValue)).toEqual([
+        "1234.56",
+        "1234567",
+        "1234",
+      ]);
+      expect(result.needsReview).toEqual([]);
+    });
+
+    it("sends ambiguous commas to review", async () => {
+      const values = [
+        "1,5",
+        "$9,99",
+        "1.234,56",
+        "0,500",
+        "1 234,56",
+        "1,2345",
+        "12,34,567",
+      ];
+      const result = await run(values);
+
+      expect(result.autoFixed).toEqual([]);
+      expect(result.needsReview.map((cell) => cell.originalValue)).toEqual(
+        values,
+      );
+    });
+  });
+
   describe("workflow state", () => {
     it("merges cell validation counts into runMetrics without dropping other state", async () => {
       const inputPath = await createInputFile([["Code"], ["abc"], ["ABC"]]);

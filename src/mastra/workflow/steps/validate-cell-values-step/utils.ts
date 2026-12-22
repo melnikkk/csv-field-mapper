@@ -171,12 +171,30 @@ export const applyFixer = (value: string, strategy: FixerStrategy): string => {
   }
 };
 
-export const isLossyFix = (original: string, fixed: string): boolean => {
+const THOUSANDS_GROUPED_PATTERN = /^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/;
+
+const hasAmbiguousComma = (value: string): boolean => {
+  const numericPart = value.replace(/[^\d.,-]/g, "");
+
+  return (
+    numericPart.includes(",") && !THOUSANDS_GROUPED_PATTERN.test(numericPart)
+  );
+};
+
+export const isLossyFix = (
+  original: string,
+  fixed: string,
+  strategy: FixerStrategy,
+): boolean => {
   if (original.trim() === "") {
     return false;
   }
 
   if (fixed.trim() === "") {
+    return true;
+  }
+
+  if (strategy === "stripNonNumeric" && hasAmbiguousComma(original)) {
     return true;
   }
 

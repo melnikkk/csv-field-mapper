@@ -67,8 +67,9 @@ export const validateCellValuesStep = createStep({
             : originalValue;
 
         if (
+          fixerStrategy &&
           fixedValue !== originalValue &&
-          !isLossyFix(originalValue, fixedValue) &&
+          !isLossyFix(originalValue, fixedValue, fixerStrategy) &&
           validate(fixedValue).length === 0
         ) {
           outputRows[rowIndex][columnIndex] = fixedValue;
