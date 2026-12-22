@@ -18,6 +18,9 @@ const TEMPLATE_PATH = resolve(
 const HEALTH_TIMEOUT_MS = 60_000;
 const HEALTH_POLL_MS = 500;
 const REQUEST_TIMEOUT_MS = 30_000;
+const API_TOKEN = (
+  process.env.SMOKE_API_TOKEN || process.env.API_TOKEN
+)?.trim();
 
 const createRunResponseSchema = z.object({ runId: z.string() });
 const startResponseSchema = z.object({
@@ -52,13 +55,33 @@ const waitForHealth = async (): Promise<void> => {
   }
 };
 
-const post = async (url: string, body: unknown): Promise<unknown> => {
-  const response = await fetch(url, {
+const sendPost = (
+  url: string,
+  body: unknown,
+  token: string | undefined,
+): Promise<Response> =>
+  fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(token && { authorization: `Bearer ${token}` }),
+    },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
+
+const assertRejectsAnonymous = async (url: string): Promise<void> => {
+  const response = await sendPost(url, {}, undefined);
+
+  if (response.status !== 401) {
+    throw new Error(
+      `POST ${url} without a token returned ${response.status}, expected 401`,
+    );
+  }
+};
+
+const post = async (url: string, body: unknown): Promise<unknown> => {
+  const response = await sendPost(url, body, API_TOKEN);
 
   if (!response.ok) {
     throw new Error(
@@ -86,6 +109,11 @@ const main = async (): Promise<void> => {
   const template = templateSchema.parse(await Bun.file(TEMPLATE_PATH).json());
 
   await waitForHealth();
+
+  if (API_TOKEN) {
+    await assertRejectsAnonymous(`${WORKFLOW_URL}/create-run`);
+    console.log("Request without a token was rejected with 401");
+  }
 
   const { runId } = createRunResponseSchema.parse(
     await post(`${WORKFLOW_URL}/create-run`, {}),
