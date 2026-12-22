@@ -9,7 +9,7 @@ import { buildCellValuesFixesPrompt } from "./prompts";
 import { llmCellFixSuggestionSchema } from "./schema";
 import {
   generateTextWithRetry,
-  getErrorMessage,
+  getErrorName,
 } from "../../shared/utils/generateTextWithRetry";
 import { getStepLogger } from "../../shared/utils/getStepLogger";
 import { workflowStateSchema } from "../../shared/schemas/workflowStateSchema";
@@ -113,7 +113,7 @@ export const proposeCellValuesFixesStep = createStep({
         usage = result.usage;
       } catch (error) {
         durationMs += performance.now() - t0;
-        llmErrors.push(getErrorMessage(error));
+        llmErrors.push(getErrorName(error));
         log.error("Cell fix batch failed", {
           batchIndex: i / CELL_FIX_BATCH_SIZE,
           batchSize: batch.length,

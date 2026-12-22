@@ -287,7 +287,7 @@ The LLM steps use Google Gemini via the AI SDK. Set `CSV_MAPPER_MODEL` (e.g. `ge
 
 ## Logging
 
-Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
+Mastra is configured with a `PinoLogger` (name `csv-field-mapper`). Set `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) to change verbosity. Each step emits one structured line per decision (counts, auto-approve vs suspend, resume action, LLM skipped or called, retries and failures) tagged with `step` and `runId`. Metrics reports record a failed LLM call by error name only, since provider messages can echo prompt data. Logs never contain cell values, sample rows, CSV header names, LLM prompts or outputs, or file contents; only counts and template column titles.
 
 ## Tech Stack
 

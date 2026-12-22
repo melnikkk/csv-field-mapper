@@ -61,7 +61,9 @@ describe("proposeCellValuesFixesStep LLM failure", () => {
       inputTokens: 0,
       outputTokens: 0,
     });
-    expect(result.runMetrics.cellFixesLlm.llmError).toContain("LLM down");
+    expect(result.runMetrics.cellFixesLlm.llmError).toBe(
+      "1 batch(es) failed: Error",
+    );
   });
 
   it("keeps successful batches and sums tokens for them only", async () => {

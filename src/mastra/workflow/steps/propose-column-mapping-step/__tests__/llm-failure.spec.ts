@@ -56,7 +56,7 @@ describe("proposeColumnMappingStep LLM failure", () => {
       llmCalled: true,
       llmMapped: 0,
       unmapped: 1,
-      llmError: "LLM down",
+      llmError: "Error",
     });
   });
 

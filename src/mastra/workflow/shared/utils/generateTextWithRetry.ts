@@ -25,7 +25,7 @@ const sleep = (ms: number): Promise<void> =>
 export const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-const getErrorName = (error: unknown): string =>
+export const getErrorName = (error: unknown): string =>
   error instanceof Error ? error.name : typeof error;
 
 export const generateTextWithRetry = async <OUTPUT extends Output.Output>(
